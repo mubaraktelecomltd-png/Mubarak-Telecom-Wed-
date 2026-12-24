@@ -1,0 +1,95 @@
+<resources>
+    <string name="app_name">Mubarak Telecom</string>
+    <string name="portal_host">demo5.mubkbd.top</string>
+    <string name="default_notification_channel_id">mubk_alerts</string>
+    <string name="default_notification_channel_name">পোর্টাল আপডেট ও সতর্কতা</string>
+    <string name="default_notification_channel_desc">লগইন, ব্যালেন্স, অর্ডার এবং জরুরি পুশ নোটিফিকেশন</string>
+
+    <!-- Navigation -->
+    <string name="nav_portal">পোর্টাল</string>
+    <string name="nav_alerts">বিজ্ঞপ্তি</string>
+    <string name="nav_setup">পুশ সেটআপ</string>
+
+    <!-- Portal Top Bar & Controls -->
+    <string name="cd_back">পেছনে যান</string>
+    <string name="cd_forward">সামনে যান</string>
+    <string name="cd_reload">রিলোড করুন</string>
+    <string name="cd_home">লগইন পেজে ফিরুন</string>
+    <string name="cd_open_browser">ব্রাউজারে খুলুন</string>
+    <string name="portal_loading">পোর্টাল লোড হচ্ছে...</string>
+    <string name="portal_secure_badge">নিরাপদ HTTPS সংযোগ</string>
+    <string name="cd_offline_art">ইন্টারনেট সংযোগ বিচ্ছিন্ন</string>
+    <string name="offline_title">সংযোগ পাওয়া যায়নি</string>
+    <string name="offline_subtitle">ইন্টারনেট সংযোগ পরীক্ষা করে আবার চেষ্টা করুন। আপনার লগইন সেশন সংরক্ষিত আছে।</string>
+    <string name="btn_retry">আবার চেষ্টা করুন</string>
+    <string name="btn_open_setup">পুশ সেটআপ দেখুন</string>
+    <string name="msg_external_app_missing">লিংকটি খোলার জন্য কোনো অ্যাপ পাওয়া যায়নি।</string>
+
+    <!-- Alerts Screen -->
+    <string name="alerts_title">বিজ্ঞপ্তি ইনবক্স</string>
+    <string name="alerts_subtitle">রিসিভ করা পুশ নোটিফিকেশন ও টেস্ট অ্যালার্ট</string>
+    <string name="alerts_empty_title">এখনও কোনো বিজ্ঞপ্তি নেই</string>
+    <string name="alerts_empty_desc">টেস্ট নোটিফিকেশন পাঠিয়ে যাচাই করুন অথবা Firebase যুক্ত করে রিয়েল-টাইম পুশ চালু করুন।</string>
+    <string name="cd_empty_alerts">কোনো বিজ্ঞপ্তি নেই</string>
+    <string name="btn_send_test">টেস্ট নোটিফিকেশন পাঠান</string>
+    <string name="btn_clear_all">সব মুছুন</string>
+    <string name="btn_mark_all_read">পঠিত চিহ্নিত</string>
+    <string name="msg_test_sent">টেস্ট নোটিফিকেশন পাঠানো হয়েছে</string>
+    <string name="msg_permission_needed">নোটিফিকেশন দেখাতে প্রথমে অনুমতি দিন</string>
+    <string name="test_notif_title">Mubarak Telecom — টেস্ট অ্যালার্ট</string>
+    <string name="test_notif_body">আপনার মোবাইলে পুশ নোটিফিকেশন চ্যানেল সঠিকভাবে চালু আছে। ট্যাপ করে পোর্টাল খুলুন।</string>
+    <string name="alerts_open_link">পোর্টালে খুলুন</string>
+    <string name="cd_delete_alert">বিজ্ঞপ্তি মুছুন</string>
+    <string name="badge_new">নতুন</string>
+
+    <!-- Setup Screen -->
+    <string name="setup_title">পুশ নোটিফিকেশন সেটআপ</string>
+    <string name="setup_subtitle">মোবাইল থেকে Firebase Cloud Messaging (FCM) যুক্ত করার সহজ গাইড</string>
+    <string name="status_ready">চালু</string>
+    <string name="status_pending">অপেক্ষমান</string>
+    <string name="status_blocked">বন্ধ</string>
+
+    <string name="card_permission_title">নোটিফিকেশন অনুমতি</string>
+    <string name="card_permission_on">এই মোবাইলে নোটিফিকেশন দেখানোর অনুমতি চালু আছে।</string>
+    <string name="card_permission_off">Android 13+ ফোনে পুশ নোটিফিকেশন পেতে অনুমতি চালু করা জরুরি।</string>
+    <string name="btn_enable_permission">অনুমতি চালু করুন</string>
+    <string name="btn_system_settings">অ্যাপ সেটিংস খুলুন</string>
+
+    <string name="card_fcm_title">Firebase FCM সংযোগ</string>
+    <string name="card_fcm_configured">google-services.json পাওয়া গেছে। রিয়েল পুশ নোটিফিকেশন সক্রিয়।</string>
+    <string name="card_fcm_missing">google-services.json এখনো যুক্ত করা হয়নি। নিচের ধাপগুলো অনুসরণ করে যুক্ত করুন।</string>
+    <string name="label_fcm_token">ডিভাইস FCM টোকেন</string>
+    <string name="fcm_token_placeholder">Firebase কনফিগার করলে স্বয়ংক্রিয়ভাবে এখানে টোকেন দেখাবে।</string>
+    <string name="btn_refresh_token">টোকেন রিফ্রেশ</string>
+    <string name="btn_copy">কপি করুন</string>
+    <string name="msg_copied">ক্লিপবোর্ডে কপি হয়েছে</string>
+
+    <string name="card_app_info_title">অ্যাপ ও Firebase তথ্য</string>
+    <string name="label_firebase_project_id">Firebase Project ID</string>
+    <string name="label_firebase_project_number">Firebase Project Number</string>
+    <string name="label_package_name">Package Name</string>
+    <string name="label_portal_url">টার্গেট ওয়েবসাইট</string>
+    <string name="label_fcm_topic">ডিফল্ট টপিক</string>
+    <string name="label_android_support">Android সাপোর্ট</string>
+    <string name="value_android_support">Android 7+ (API 24+)</string>
+
+    <string name="guide_title">মোবাইল দিয়ে সেটআপ করার ধাপসমূহ</string>
+    <string name="guide_step_1_title">Firebase Console খুলুন</string>
+    <string name="guide_step_1_desc">মোবাইল ব্রাউজারে console.firebase.google.com ওপেন করে একটি নতুন প্রজেক্ট তৈরি করুন।</string>
+    <string name="guide_step_2_title">Android অ্যাপ যুক্ত করুন</string>
+    <string name="guide_step_2_desc">প্রজেক্টের ভেতরে Android আইকনে ট্যাপ করে উপরের Package Name (কপি বাটন দিয়ে) পেস্ট করুন।</string>
+    <string name="guide_step_3_title">google-services.json ডাউনলোড করুন</string>
+    <string name="guide_step_3_desc">Firebase থেকে ফাইলটি ডাউনলোড করে প্রজেক্টের app/ ফোল্ডারে রাখুন এবং নতুন APK বিল্ড করুন।</string>
+    <string name="guide_step_4_title">পুশ নোটিফিকেশন পাঠান</string>
+    <string name="guide_step_4_desc">Firebase Messaging (Campaigns) থেকে \"all_users\" টপিকে অথবা উপরের FCM টোকেনে মেসেজ পাঠান। আপনার ওয়েবসাইট JS থেকেও window.MubkApp.getFcmToken() দিয়ে টোকেন নিতে পারবে।</string>
+    <string name="btn_open_firebase">Firebase Console খুলুন</string>
+    <string name="btn_test_card">দ্রুত টেস্ট করুন</string>
+
+    <string name="card_start_page_title">শুরুর পেজ নির্বাচন</string>
+    <string name="start_page_login">লগইন পেজ (/user/login)</string>
+    <string name="start_page_home">হোম পেজ (/)</string>
+    <string name="cd_brand_logo">Mubarak Telecom লোগো</string>
+    <string name="splash_title">Mubarak Telecom</string>
+    <string name="splash_subtitle">নিরাপদ লগইন ও রিয়েল-টাইম পুশ নোটিফিকেশন</string>
+    <string name="splash_badge">Android 7+</string>
+</resources>

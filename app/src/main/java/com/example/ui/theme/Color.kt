@@ -1,0 +1,68 @@
+package com.example.ui.theme
+
+import androidx.compose.ui.graphics.Color
+
+// Mubarak Telecom Official Royal Blue & Electric Cyan palette (light)
+val EmeraldPrimary = Color(0xFF0047AB)
+val OnEmeraldPrimary = Color(0xFFFFFFFF)
+val EmeraldContainer = Color(0xFFD6E6FF)
+val OnEmeraldContainer = Color(0xFF001A43)
+
+val SlateSecondary = Color(0xFF0A2458)
+val OnSlateSecondary = Color(0xFFFFFFFF)
+val SlateContainer = Color(0xFFD8E2F4)
+val OnSlateContainer = Color(0xFF041432)
+
+val AmberTertiary = Color(0xFF0077FF)
+val OnAmberTertiary = Color(0xFFFFFFFF)
+val AmberContainer = Color(0xFFD6EBFF)
+val OnAmberContainer = Color(0xFF00204A)
+
+val SurfaceLight = Color(0xFFF5F8FD)
+val SurfaceContainerLowestLight = Color(0xFFFFFFFF)
+val SurfaceContainerLowLight = Color(0xFFECF2FA)
+val SurfaceContainerLight = Color(0xFFE3ECF6)
+val SurfaceContainerHighLight = Color(0xFFDCE6F2)
+val OnSurfaceLight = Color(0xFF0D1B33)
+val OnSurfaceVariantLight = Color(0xFF3E4F6B)
+val OutlineLight = Color(0xFF6B7E9B)
+val OutlineVariantLight = Color(0xFFBFCEE2)
+val ErrorLight = Color(0xFFBA1A1A)
+val ErrorContainerLight = Color(0xFFFFDAD6)
+val OnErrorContainerLight = Color(0xFF410002)
+
+// Mubarak Telecom Official Royal Blue & Electric Cyan palette (dark)
+val EmeraldPrimaryDark = Color(0xFF7CB4FF)
+val OnEmeraldPrimaryDark = Color(0xFF002B66)
+val EmeraldContainerDark = Color(0xFF003B8E)
+val OnEmeraldContainerDark = Color(0xFFD6E6FF)
+
+val SlateSecondaryDark = Color(0xFFA9C2EC)
+val OnSlateSecondaryDark = Color(0xFF08224F)
+val SlateContainerDark = Color(0xFF143164)
+val OnSlateContainerDark = Color(0xFFD8E2F4)
+
+val AmberTertiaryDark = Color(0xFF66B8FF)
+val OnAmberTertiaryDark = Color(0xFF003063)
+val AmberContainerDark = Color(0xFF00478F)
+val OnAmberContainerDark = Color(0xFFD6EBFF)
+
+val SurfaceDark = Color(0xFF091221)
+val SurfaceContainerLowestDark = Color(0xFF050B16)
+val SurfaceContainerLowDark = Color(0xFF0F1B30)
+val SurfaceContainerDark = Color(0xFF14223A)
+val SurfaceContainerHighDark = Color(0xFF1B2C49)
+val OnSurfaceDark = Color(0xFFDCE6F6)
+val OnSurfaceVariantDark = Color(0xFF9EB0CC)
+val OutlineDark = Color(0xFF697E9E)
+val OutlineVariantDark = Color(0xFF2B3D5A)
+val ErrorDark = Color(0xFFFFB4AB)
+val ErrorContainerDark = Color(0xFF93000A)
+val OnErrorContainerDark = Color(0xFFFFDAD6)
+
+val StatusSuccess = Color(0xFF0D7A54)
+val StatusSuccessBg = Color(0xFFDDF5EB)
+val StatusWarning = Color(0xFFB35C00)
+val StatusWarningBg = Color(0xFFFFF0D9)
+val StatusError = Color(0xFFB3261E)
+val StatusErrorBg = Color(0xFFFDE8E7)

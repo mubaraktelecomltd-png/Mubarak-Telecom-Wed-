@@ -1,0 +1,6 @@
+{
+  "name": "Mubarak Telecom",
+  "description": "Mubarak Telecom Android app for demo5.mubkbd.top with splash screen and Firebase Cloud Messaging push notifications",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
