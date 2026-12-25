@@ -4,9 +4,11 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import android.view.View
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
@@ -66,6 +68,7 @@ class MubkJsBridge(
     private val appVersion: String,
     private val onRequestBiometricAuth: (callbackName: String) -> Unit = {},
     private val onSetBiometricLockEnabled: (enabled: Boolean) -> Unit = {},
+    private val onHapticFeedback: () -> Unit = {},
     @Volatile var tokenSnapshot: String = "",
     @Volatile var isAllowedOrigin: Boolean = false,
     @Volatile var hasNotificationPermission: Boolean = false,
@@ -73,6 +76,13 @@ class MubkJsBridge(
     @Volatile var isBiometricLockEnabledFlag: Boolean = false,
 ) {
     internal fun userAgentVersion(): String = appVersion.ifBlank { "1.0" }
+
+    @JavascriptInterface
+    fun hapticTap() {
+        if (!isAllowedOrigin) return
+        onHapticFeedback()
+    }
+
     @JavascriptInterface
     fun getFcmToken(): String = if (isAllowedOrigin) tokenSnapshot else ""
 
@@ -142,6 +152,230 @@ class MubkJsBridge(
 
     companion object {
         private val SAFE_JS_CALLBACK = Regex("^[A-Za-z_][A-Za-z0-9_]{0,63}$")
+    }
+}
+
+fun injectWebViewCompatibilityFixes(webView: WebView, jsBridge: MubkJsBridge) {
+    if (!jsBridge.isAllowedOrigin) return
+    val script = """
+        (function() {
+            try {
+                var head = document.head || document.getElementsByTagName('head')[0];
+                if (!head) return;
+
+                if (!document.querySelector('meta[name="color-scheme"]')) {
+                    var meta = document.createElement('meta');
+                    meta.name = 'color-scheme';
+                    meta.content = 'light only';
+                    head.appendChild(meta);
+                }
+
+                // Lock viewport cleanly so it feels 100% like a native Android app (no accidental zoom)
+                var vp = document.querySelector('meta[name="viewport"]');
+                if (vp) {
+                    var vc = vp.getAttribute('content') || '';
+                    if (vc.indexOf('maximum-scale=1') === -1) {
+                        vp.setAttribute('content', 'width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover');
+                    }
+                }
+
+                if (!document.getElementById('mubk-webview-compat-style')) {
+                    var style = document.createElement('style');
+                    style.id = 'mubk-webview-compat-style';
+                    style.textContent =
+                        /* Force light rendering & crisp native font smoothing */
+                        ':root, html, body {' +
+                            'color-scheme: light only !important;' +
+                            '-webkit-font-smoothing: antialiased !important;' +
+                            '-moz-osx-font-smoothing: grayscale !important;' +
+                            'text-rendering: optimizeLegibility !important;' +
+                            'overscroll-behavior-y: none !important;' +
+                            '-webkit-tap-highlight-color: transparent !important;' +
+                            '-webkit-touch-callout: none !important;' +
+                        '}' +
+                        /* Hide browser scrollbars completely */
+                        '::-webkit-scrollbar { width: 0 !important; height: 0 !important; display: none !important; }' +
+                        'html, body { scrollbar-width: none !important; -ms-overflow-style: none !important; }' +
+                        /* Native touch feel: disable accidental text selection outside form inputs */
+                        'body, a, button, .card, .tile, .tile-icon, .tile-label, .user-bottom-nav, img {' +
+                            '-webkit-user-select: none !important;' +
+                            'user-select: none !important;' +
+                            '-webkit-user-drag: none !important;' +
+                        '}' +
+                        'input, textarea, select, [contenteditable="true"] {' +
+                            '-webkit-user-select: text !important;' +
+                            'user-select: text !important;' +
+                        '}' +
+                        /* Zero 300ms tap delay on interactive controls */
+                        'a, button, .tile, .balance-btn, .pro-notif-btn, .pro-level-btn, .user-bottom-nav a, .user-bottom-nav button {' +
+                            'touch-action: manipulation !important;' +
+                            '-webkit-tap-highlight-color: transparent !important;' +
+                            'outline: none !important;' +
+                        '}' +
+                        /* Native-grade elevated dashboard cards */
+                        '.card {' +
+                            'border-radius: 20px !important;' +
+                            'border: 1px solid rgba(15, 23, 42, 0.06) !important;' +
+                            'box-shadow: 0 6px 20px -8px rgba(15, 23, 42, 0.09), 0 1px 3px rgba(15, 23, 42, 0.04) !important;' +
+                            'background: #ffffff !important;' +
+                        '}' +
+                        /* Balanced 4-column dashboard icon grid */
+                        '.grid-4 {' +
+                            'display: grid !important;' +
+                            'grid-template-columns: repeat(4, minmax(0, 1fr)) !important;' +
+                            'gap: 14px 6px !important;' +
+                        '}' +
+                        /* Pro native fintech icon tiles with tactile press scale */
+                        '.tile {' +
+                            'display: flex !important;' +
+                            'flex-direction: column !important;' +
+                            'align-items: center !important;' +
+                            'justify-content: flex-start !important;' +
+                            'gap: 7px !important;' +
+                            'padding: 8px 2px 6px !important;' +
+                            'border-radius: 16px !important;' +
+                            'background: transparent !important;' +
+                            'box-shadow: none !important;' +
+                            'transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.14s ease !important;' +
+                        '}' +
+                        '.tile:hover { background: transparent !important; box-shadow: none !important; }' +
+                        '.tile:active { transform: scale(0.91) !important; opacity: 0.88 !important; }' +
+                        /* Uniform premium squircle icons with soft ambient glow & crisp inner highlight */
+                        '.tile-icon {' +
+                            'position: relative !important;' +
+                            'width: 56px !important;' +
+                            'height: 56px !important;' +
+                            'border-radius: 17px !important;' +
+                            'display: flex !important;' +
+                            'align-items: center !important;' +
+                            'justify-content: center !important;' +
+                            'font-size: 22px !important;' +
+                            'overflow: hidden !important;' +
+                            'background: linear-gradient(145deg, var(--from, #2563eb) 0%, var(--to, #0a2458) 100%) !important;' +
+                            'box-shadow: 0 8px 16px -6px var(--glow, rgba(30, 58, 138, 0.32)), inset 0 1px 0.5px rgba(255, 255, 255, 0.42), inset 0 -2px 4px rgba(15, 23, 42, 0.14) !important;' +
+                            'transition: box-shadow 0.16s ease !important;' +
+                        '}' +
+                        '.tile-icon::before {' +
+                            'content: "" !important;' +
+                            'position: absolute !important;' +
+                            'top: 0 !important; left: 0 !important; right: 0 !important;' +
+                            'height: 46% !important;' +
+                            'background: linear-gradient(180deg, rgba(255, 255, 255, 0.28) 0%, rgba(255, 255, 255, 0) 100%) !important;' +
+                            'pointer-events: none !important;' +
+                            'z-index: 1 !important;' +
+                        '}' +
+                        '.tile-icon i {' +
+                            'position: relative !important;' +
+                            'z-index: 2 !important;' +
+                            'color: #ffffff !important;' +
+                            'filter: drop-shadow(0 1.5px 2px rgba(15, 23, 42, 0.22)) !important;' +
+                            'line-height: 1 !important;' +
+                        '}' +
+                        '.tile-custom-img {' +
+                            'width: 100% !important;' +
+                            'height: 100% !important;' +
+                            'object-fit: cover !important;' +
+                            'border-radius: 17px !important;' +
+                            'display: block !important;' +
+                            'position: relative !important;' +
+                            'z-index: 2 !important;' +
+                        '}' +
+                        /* Crisp high-contrast native icon labels */
+                        '.tile-label {' +
+                            'font-size: 11px !important;' +
+                            'font-weight: 600 !important;' +
+                            'line-height: 1.24 !important;' +
+                            'letter-spacing: -0.01em !important;' +
+                            'color: #1e293b !important;' +
+                            'text-align: center !important;' +
+                            'display: -webkit-box !important;' +
+                            '-webkit-line-clamp: 2 !important;' +
+                            '-webkit-box-orient: vertical !important;' +
+                            'overflow: hidden !important;' +
+                            'max-width: 100% !important;' +
+                        '}' +
+                        '.tile-label.danger { color: #be123c !important; font-weight: 700 !important; }' +
+                        '@media (max-width: 360px) {' +
+                            '.grid-4 { gap: 12px 4px !important; }' +
+                            '.tile-icon { width: 50px !important; height: 50px !important; border-radius: 15px !important; font-size: 20px !important; }' +
+                            '.tile-custom-img { border-radius: 15px !important; }' +
+                            '.tile-label { font-size: 10.2px !important; }' +
+                        '}' +
+                        '@media (min-width: 760px) {' +
+                            '.tile-icon { width: 66px !important; height: 66px !important; border-radius: 20px !important; font-size: 26px !important; }' +
+                            '.tile-custom-img { border-radius: 20px !important; }' +
+                            '.tile-label { font-size: 12.5px !important; }' +
+                        '}' +
+                        /* Native pill style for Balance check button */
+                        '.balance-btn {' +
+                            'border-radius: 999px !important;' +
+                            'font-weight: 700 !important;' +
+                            'letter-spacing: -0.01em !important;' +
+                            'box-shadow: 0 4px 12px -4px rgba(0, 71, 171, 0.25) !important;' +
+                            'transition: transform 0.12s ease !important;' +
+                        '}' +
+                        '.balance-btn:active { transform: scale(0.95) !important; }' +
+                        /* Native Material 3-inspired floating bottom navigation bar */
+                        '.user-bottom-nav {' +
+                            'background: #ffffff !important;' +
+                            'border-top: 1px solid rgba(15, 23, 42, 0.08) !important;' +
+                            'box-shadow: 0 -6px 24px -6px rgba(15, 23, 42, 0.10) !important;' +
+                            'backdrop-filter: none !important;' +
+                            '-webkit-backdrop-filter: none !important;' +
+                        '}' +
+                        '.user-bottom-nav a, .user-bottom-nav button.nav-btn-item {' +
+                            'transition: transform 0.12s ease, color 0.15s ease !important;' +
+                        '}' +
+                        '.user-bottom-nav a:active, .user-bottom-nav button.nav-btn-item:active { transform: scale(0.92) !important; }' +
+                        '.user-bottom-nav a.active i, .user-bottom-nav button.nav-btn-item.active i {' +
+                            'background: #dbeafe !important;' +
+                            'color: #0047ab !important;' +
+                            'padding: 5px 14px !important;' +
+                            'border-radius: 999px !important;' +
+                        '}' +
+                        /* Zero-blur crisp modals so Android WebView never clips them */
+                        '.modal-backdrop, .notif-sheet-backdrop, .services-hub-backdrop, .pin-gate-overlay {' +
+                            'backdrop-filter: none !important;' +
+                            '-webkit-backdrop-filter: none !important;' +
+                            'background: rgba(15, 23, 42, 0.58) !important;' +
+                        '}' +
+                        '.modal-card, .modal-sheet, .notif-sheet, .services-hub-card {' +
+                            'animation: none !important;' +
+                            'transform: none !important;' +
+                            'height: auto !important;' +
+                            'max-height: 85vh !important;' +
+                            'max-height: 85dvh !important;' +
+                            'background-color: #ffffff !important;' +
+                            'color: #0f172a !important;' +
+                        '}' +
+                        '.modal-backdrop.open {' +
+                            'display: flex !important;' +
+                            'align-items: center !important;' +
+                            'justify-content: center !important;' +
+                        '}' +
+                        '.modal-title { color: #0f172a !important; }';
+                    head.appendChild(style);
+                }
+
+                // Native subtle haptic tap feedback on dashboard icons, nav items & primary actions
+                if (!window.__MUBK_HAPTICS_BOUND__) {
+                    window.__MUBK_HAPTICS_BOUND__ = true;
+                    document.addEventListener('pointerdown', function(ev) {
+                        var el = ev.target && ev.target.closest
+                            ? ev.target.closest('.tile, .balance-btn, .pro-notif-btn, .pro-level-btn, .user-bottom-nav a, .user-bottom-nav button, .btn-primary, button[type="submit"]')
+                            : null;
+                        if (el && window.MubkApp && typeof window.MubkApp.hapticTap === 'function') {
+                            try { window.MubkApp.hapticTap(); } catch (err) {}
+                        }
+                    }, { passive: true });
+                }
+            } catch (e) {}
+        })();
+    """.trimIndent()
+    webView.post {
+        runCatching {
+            webView.evaluateJavascript(script, null)
+        }
     }
 }
 
@@ -227,6 +461,7 @@ fun dispatchFcmTokenToWebView(webView: WebView, jsBridge: MubkJsBridge) {
                 path === '/contact' ||
                 path.indexOf('/user/login') === 0 ||
                 path.indexOf('/user/register') === 0 ||
+                path.indexOf('/user/pin-verify') === 0 ||
                 path.indexOf('/user/quick-pin-login') === 0 ||
                 path.indexOf('/uaer-apps') === 0 ||
                 path.indexOf('/app') === 0;
@@ -342,6 +577,20 @@ fun createConfiguredWebView(
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
     }
+    webView.setBackgroundColor(Color.WHITE)
+    webView.isVerticalScrollBarEnabled = false
+    webView.isHorizontalScrollBarEnabled = false
+    webView.overScrollMode = View.OVER_SCROLL_NEVER
+    webView.isHapticFeedbackEnabled = true
+    webView.setOnLongClickListener { v ->
+        val hit = (v as? WebView)?.hitTestResult
+        val type = hit?.type ?: WebView.HitTestResult.UNKNOWN_TYPE
+        // Allow copy/paste inside editable inputs; suppress browser long-press popup elsewhere
+        type != WebView.HitTestResult.EDIT_TEXT_TYPE
+    }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        webView.isForceDarkAllowed = false
+    }
     val cookieManager = CookieManager.getInstance()
     cookieManager.setAcceptCookie(true)
     cookieManager.setAcceptThirdPartyCookies(webView, true)
@@ -358,8 +607,15 @@ fun createConfiguredWebView(
         setSupportZoom(false)
         builtInZoomControls = false
         displayZoomControls = false
+        textZoom = 100
         cacheMode = WebSettings.LOAD_DEFAULT
         mediaPlaybackRequiresUserGesture = false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            isAlgorithmicDarkeningAllowed = false
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            @Suppress("DEPRECATION")
+            forceDark = WebSettings.FORCE_DARK_OFF
+        }
         userAgentString = "$userAgentString MubarakTelecomApp/${jsBridge.userAgentVersion()}"
     }
 
@@ -417,6 +673,15 @@ fun createConfiguredWebView(
             onPageStarted(currentUrl)
         }
 
+        override fun onPageCommitVisible(view: WebView?, url: String?) {
+            super.onPageCommitVisible(view, url)
+            val currentUrl = url ?: return
+            jsBridge.isAllowedOrigin = PortalConfig.isExactPortalOrigin(currentUrl)
+            if (view != null) {
+                injectWebViewCompatibilityFixes(view, jsBridge)
+            }
+        }
+
         override fun onPageFinished(view: WebView?, url: String?) {
             val currentUrl = url ?: PortalConfig.LOGIN_URL
             jsBridge.isAllowedOrigin = PortalConfig.isExactPortalOrigin(currentUrl)
@@ -428,6 +693,7 @@ fun createConfiguredWebView(
                 view?.canGoForward() == true,
             )
             if (view != null) {
+                injectWebViewCompatibilityFixes(view, jsBridge)
                 dispatchBiometricStatusToWebView(view, jsBridge)
                 dispatchFcmTokenToWebView(view, jsBridge)
             }

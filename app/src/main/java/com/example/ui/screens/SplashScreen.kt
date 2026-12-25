@@ -4,6 +4,7 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -29,7 +30,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,12 +56,25 @@ import coil.compose.AsyncImage
 import com.example.R
 
 @Composable
-fun SplashScreen(modifier: Modifier = Modifier) {
+fun SplashScreen(
+    modifier: Modifier = Modifier,
+    durationMillis: Int = 8000,
+) {
     val previewPainter = if (LocalInspectionMode.current) {
         painterResource(R.drawable.img_mubarak_logo_splash)
     } else {
         null
     }
+
+    var startProgress by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        startProgress = true
+    }
+    val progress by animateFloatAsState(
+        targetValue = if (startProgress) 1f else 0.06f,
+        animationSpec = tween(durationMillis = durationMillis, easing = LinearEasing),
+        label = "splash_progress",
+    )
 
     val infiniteTransition = rememberInfiniteTransition(label = "splash_pulse")
     val pulseScale by infiniteTransition.animateFloat(
@@ -182,9 +200,10 @@ fun SplashScreen(modifier: Modifier = Modifier) {
                 Spacer(modifier = Modifier.height(28.dp))
 
                 LinearProgressIndicator(
+                    progress = { progress },
                     modifier = Modifier
-                        .width(150.dp)
-                        .height(4.dp)
+                        .width(176.dp)
+                        .height(5.dp)
                         .clip(CircleShape),
                     color = Color(0xFF66D1FF),
                     trackColor = Color.White.copy(alpha = 0.22f),

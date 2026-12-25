@@ -30,7 +30,6 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
     private val _uiState = MutableStateFlow(PortalUiState())
     val uiState: StateFlow<PortalUiState> = _uiState.asStateFlow()
 
-    private var initialBiometricLockEvaluated = false
     private var backgroundedAtElapsed: Long = 0L
 
     init {
@@ -54,13 +53,13 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
         viewModelScope.launch {
             store.biometricLockEnabledFlow.collect { enabled ->
                 val supported = BiometricHelper.canAuthenticate(app)
-                val shouldLockOnColdStart = !initialBiometricLockEvaluated && enabled && supported
-                initialBiometricLockEvaluated = true
+                // Do NOT force-lock on cold start before reaching an authenticated page;
+                // the portal's own /user/login and /user/pin-verify screens handle initial auth.
                 _uiState.update {
                     it.copy(
                         isBiometricSupported = supported,
                         isBiometricLockEnabled = enabled,
-                        isAppLocked = if (shouldLockOnColdStart) true else it.isAppLocked,
+                        isAppLocked = if (!enabled || !supported) false else it.isAppLocked,
                     )
                 }
             }
@@ -142,17 +141,21 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun onPageStarted(url: String) {
+        val isAuthPage = PortalConfig.isAuthOrPublicPath(url)
         _uiState.update {
             it.copy(
                 currentPageUrl = url,
                 isLoadingPage = true,
                 hasLoadError = false,
                 errorMessage = null,
+                isAppLocked = if (isAuthPage) false else it.isAppLocked,
+                biometricError = if (isAuthPage) null else it.biometricError,
             )
         }
     }
 
     fun onPageFinished(url: String, title: String?, canGoBack: Boolean, canGoForward: Boolean) {
+        val isAuthPage = PortalConfig.isAuthOrPublicPath(url)
         val shouldOfferBiometric = shouldPromptBiometricSetup(url)
         _uiState.update {
             it.copy(
@@ -162,6 +165,8 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                 pageProgress = 100,
                 canGoBack = canGoBack,
                 canGoForward = canGoForward,
+                isAppLocked = if (isAuthPage) false else it.isAppLocked,
+                biometricError = if (isAuthPage) null else it.biometricError,
                 showEnableBiometricDialog = if (shouldOfferBiometric) true else it.showEnableBiometricDialog,
             )
         }
@@ -172,14 +177,7 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
         if (!state.isBiometricSupported || state.isBiometricLockEnabled || state.biometricPromptShown) {
             return false
         }
-        if (!PortalConfig.isExactPortalOrigin(url)) return false
-        val path = runCatching { Uri.parse(url).path.orEmpty() }.getOrDefault("")
-        if (!path.startsWith("/user/")) return false
-        val isAuthScreen = path.startsWith("/user/login") ||
-            path.startsWith("/user/register") ||
-            path.startsWith("/user/pin-verify") ||
-            path.startsWith("/user/quick-pin-login")
-        return !isAuthScreen
+        return PortalConfig.isAuthenticatedPortalPath(url)
     }
 
     fun onAppBackgrounded() {
@@ -193,7 +191,9 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
         } else {
             0L
         }
+        val onAuthenticatedDashboard = PortalConfig.isAuthenticatedPortalPath(state.currentPageUrl)
         val shouldRelock = elapsedAway >= BIOMETRIC_RELOCK_TIMEOUT_MS &&
+            onAuthenticatedDashboard &&
             state.isBiometricLockEnabled &&
             BiometricHelper.canAuthenticate(app)
         if (shouldRelock) {

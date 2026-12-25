@@ -50,4 +50,27 @@ object PortalConfig {
         }
         return if (isTrustedPortalUrl(trimmed)) trimmed else LOGIN_URL
     }
+
+    fun isAuthOrPublicPath(rawUrl: String?): Boolean {
+        if (rawUrl.isNullOrBlank()) return true
+        if (!isExactPortalOrigin(rawUrl)) return true
+        val path = runCatching { Uri.parse(rawUrl).path.orEmpty() }.getOrDefault("")
+        return path.isBlank() ||
+            path == "/" ||
+            path == "/login" ||
+            path == "/about" ||
+            path == "/contact" ||
+            path.startsWith("/user/login") ||
+            path.startsWith("/user/register") ||
+            path.startsWith("/user/pin-verify") ||
+            path.startsWith("/user/quick-pin-login") ||
+            path.startsWith("/uaer-apps") ||
+            path.startsWith("/app")
+    }
+
+    fun isAuthenticatedPortalPath(rawUrl: String?): Boolean {
+        if (rawUrl.isNullOrBlank() || !isExactPortalOrigin(rawUrl)) return false
+        val path = runCatching { Uri.parse(rawUrl).path.orEmpty() }.getOrDefault("")
+        return path.startsWith("/user/") && !isAuthOrPublicPath(rawUrl)
+    }
 }

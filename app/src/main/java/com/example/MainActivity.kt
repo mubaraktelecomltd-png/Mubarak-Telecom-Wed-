@@ -8,7 +8,9 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.provider.Settings
+import android.view.HapticFeedbackConstants
 import android.view.ViewGroup
 import android.webkit.ValueCallback
 import android.webkit.WebView
@@ -39,10 +41,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.core.view.WindowCompat
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -80,8 +84,14 @@ class MainActivity : FragmentActivity() {
             MubkPortalTheme {
                 var showSplash by remember { mutableStateOf(true) }
 
+                LaunchedEffect(showSplash) {
+                    val controller = WindowCompat.getInsetsController(window, window.decorView)
+                    controller.isAppearanceLightStatusBars = !showSplash
+                    controller.isAppearanceLightNavigationBars = !showSplash
+                }
+
                 LaunchedEffect(Unit) {
-                    delay(1800L)
+                    delay(8000L)
                     showSplash = false
                 }
 
@@ -95,7 +105,7 @@ class MainActivity : FragmentActivity() {
                         visible = showSplash,
                         exit = fadeOut(animationSpec = tween(durationMillis = 420)),
                     ) {
-                        SplashScreen()
+                        SplashScreen(durationMillis = 8000)
                     }
                 }
             }
@@ -222,7 +232,9 @@ private fun MubarakTelecomApp(
                 activity.runOnUiThread {
                     BiometricHelper.authenticate(
                         activity = activity,
+                        negativeButtonText = activity.getString(R.string.biometric_prompt_web_negative),
                         onSuccess = {
+                            viewModel.unlockApp()
                             webViewRef?.let { wv ->
                                 invokeBiometricJsCallback(wv, callbackName, true, "ok")
                             }
@@ -242,6 +254,11 @@ private fun MubarakTelecomApp(
                     } else if (!enabled) {
                         viewModel.disableBiometricLock()
                     }
+                }
+            },
+            onHapticFeedback = {
+                activity.runOnUiThread {
+                    webViewRef?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 }
             },
         )
@@ -334,9 +351,24 @@ private fun MubarakTelecomApp(
         viewModel.consumePendingWebUrl()
     }
 
-    BackHandler(enabled = uiState.canGoBack && !uiState.isAppLocked) {
-        webView.goBack()
-        viewModel.onNavStateChanged(webView.canGoBack(), webView.canGoForward())
+    var lastBackPressedAt by remember { mutableLongStateOf(0L) }
+    BackHandler(enabled = !uiState.isAppLocked && !isSplashVisible) {
+        if (uiState.canGoBack) {
+            webView.goBack()
+            viewModel.onNavStateChanged(webView.canGoBack(), webView.canGoForward())
+        } else {
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastBackPressedAt < 2000L) {
+                activity.finish()
+            } else {
+                lastBackPressedAt = now
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.msg_press_back_again)
+                    )
+                }
+            }
+        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {

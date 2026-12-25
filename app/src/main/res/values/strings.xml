@@ -24,6 +24,7 @@
     <string name="btn_retry">আবার চেষ্টা করুন</string>
     <string name="btn_open_setup">পুশ সেটআপ দেখুন</string>
     <string name="msg_external_app_missing">লিংকটি খোলার জন্য কোনো অ্যাপ পাওয়া যায়নি।</string>
+    <string name="msg_press_back_again">অ্যাপ বন্ধ করতে আবার ব্যাক বাটনে চাপ দিন</string>
 
     <!-- Alerts Screen -->
     <string name="alerts_title">বিজ্ঞপ্তি ইনবক্স</string>
@@ -97,6 +98,7 @@
     <string name="biometric_prompt_title">ফিঙ্গারপ্রিন্ট যাচাই</string>
     <string name="biometric_prompt_subtitle">Mubarak Telecom-এ প্রবেশ করতে আপনার ফিঙ্গারপ্রিন্ট দিন</string>
     <string name="biometric_prompt_negative">পাসওয়ার্ড দিয়ে লগইন</string>
+    <string name="biometric_prompt_web_negative">PIN ব্যবহার করুন</string>
     <string name="biometric_lock_title">অ্যাপ লক করা আছে</string>
     <string name="biometric_lock_subtitle">নিরাপদে ড্যাশবোর্ডে প্রবেশ করতে ফিঙ্গারপ্রিন্ট বা ফেস যাচাই করুন</string>
     <string name="biometric_btn_unlock">ফিঙ্গারপ্রিন্ট দিয়ে খুলুন</string>
