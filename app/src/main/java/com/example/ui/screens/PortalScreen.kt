@@ -66,6 +66,7 @@ class MubkJsBridge(
     private val appVersion: String,
     @Volatile var tokenSnapshot: String = "",
     @Volatile var isAllowedOrigin: Boolean = false,
+    @Volatile var hasNotificationPermission: Boolean = false,
 ) {
     internal fun userAgentVersion(): String = appVersion.ifBlank { "1.0" }
     @JavascriptInterface
@@ -95,6 +96,17 @@ class MubkJsBridge(
         return buildPayloadJsonString()
     }
 
+    @JavascriptInterface
+    fun reportSyncResult(ok: Boolean, statusCode: Int, endpoint: String, detail: String) {
+        if (!isAllowedOrigin) return
+        val safeDetail = detail.take(120)
+        if (ok) {
+            Log.i("FcmSync", "Synced via $endpoint (HTTP $statusCode): $safeDetail")
+        } else {
+            Log.w("FcmSync", "Sync failed via $endpoint (HTTP $statusCode): $safeDetail")
+        }
+    }
+
     fun buildPayloadJsonString(): String {
         return JSONObject().apply {
             put("fcm_token", tokenSnapshot)
@@ -110,6 +122,7 @@ fun dispatchFcmTokenToWebView(webView: WebView, jsBridge: MubkJsBridge) {
     if (!jsBridge.isAllowedOrigin || jsBridge.tokenSnapshot.isBlank()) return
     val payloadJson = jsBridge.buildPayloadJsonString()
     val safeToken = JSONObject.quote(jsBridge.tokenSnapshot)
+    val permissionGranted = jsBridge.hasNotificationPermission
     val script = """
         (function() {
             var payload = $payloadJson;
@@ -134,7 +147,11 @@ fun dispatchFcmTokenToWebView(webView: WebView, jsBridge: MubkJsBridge) {
                 });
             } catch (e) {}
 
-            // Auto-sync FCM token on authenticated user pages (skip login/register/pin/public)
+            // Sync to MySQL fcm_tokens only after login AND notification permission is granted
+            if (!$permissionGranted) {
+                return;
+            }
+
             var path = window.location.pathname || '';
             var isPublicOrAuthPage =
                 path === '/' ||
@@ -143,38 +160,96 @@ fun dispatchFcmTokenToWebView(webView: WebView, jsBridge: MubkJsBridge) {
                 path === '/contact' ||
                 path.indexOf('/user/login') === 0 ||
                 path.indexOf('/user/register') === 0 ||
-                path.indexOf('/user/pin-verify') === 0 ||
                 path.indexOf('/user/quick-pin-login') === 0 ||
                 path.indexOf('/uaer-apps') === 0 ||
                 path.indexOf('/app') === 0;
 
             if (isPublicOrAuthPage || !path.startsWith('/user/')) return;
             if (window.__MUBK_TOKEN_SYNCED__ === payload.fcm_token) return;
+            if (window.__MUBK_TOKEN_SYNC_IN_FLIGHT__) return;
+
+            function readCookie(name) {
+                var match = document.cookie.match(new RegExp('(?:^|;\\s*)' + name + '=([^;]*)'));
+                if (!match) return '';
+                try { return decodeURIComponent(match[1]); } catch (e) { return match[1]; }
+            }
 
             var csrfMeta = document.querySelector('meta[name="csrf-token"]');
             var csrfInput = document.querySelector('input[name="_token"]');
-            var csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : (csrfInput ? csrfInput.value : '');
+            var csrfToken = (csrfMeta && csrfMeta.getAttribute('content'))
+                || (csrfInput && csrfInput.value)
+                || '';
+            var xsrfCookie = readCookie('XSRF-TOKEN');
 
-            var endpoint = csrfToken ? '/user/fcm-token' : '/api/fcm-token';
-            var headers = {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'X-Requested-With': 'XMLHttpRequest'
-            };
-            if (csrfToken) {
-                headers['X-CSRF-TOKEN'] = csrfToken;
+            function report(ok, status, endpoint, detail) {
+                try {
+                    if (window.MubkApp && typeof window.MubkApp.reportSyncResult === 'function') {
+                        window.MubkApp.reportSyncResult(!!ok, status || 0, endpoint, String(detail || ''));
+                    }
+                } catch (e) {}
             }
 
-            fetch(endpoint, {
-                method: 'POST',
-                credentials: 'same-origin',
-                headers: headers,
-                body: JSON.stringify(payload)
-            }).then(function(res) {
-                if (res && res.ok) {
-                    window.__MUBK_TOKEN_SYNCED__ = payload.fcm_token;
+            function postToken(endpoint, allowFallback) {
+                var headers = {
+                    'Content-Type': 'application/json',
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                };
+                if (endpoint === '/user/fcm-token') {
+                    if (csrfToken) {
+                        headers['X-CSRF-TOKEN'] = csrfToken;
+                    } else if (xsrfCookie) {
+                        headers['X-XSRF-TOKEN'] = xsrfCookie;
+                    }
                 }
-            }).catch(function() {});
+
+                return fetch(endpoint, {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: headers,
+                    body: JSON.stringify(payload)
+                }).then(function(res) {
+                    var status = res ? res.status : 0;
+                    var ct = (res && res.headers && res.headers.get('content-type')) || '';
+                    if (!res || !res.ok || ct.indexOf('application/json') === -1) {
+                        report(false, status, endpoint, 'Non-JSON or error response');
+                        if (allowFallback) {
+                            return postToken('/api/fcm-token', false);
+                        }
+                        return false;
+                    }
+                    return res.json().then(function(data) {
+                        if (data && data.status === true) {
+                            window.__MUBK_TOKEN_SYNCED__ = payload.fcm_token;
+                            report(true, status, endpoint, data.message || 'ok');
+                            return true;
+                        }
+                        report(false, status, endpoint, (data && data.message) || 'status=false');
+                        if (allowFallback) {
+                            return postToken('/api/fcm-token', false);
+                        }
+                        return false;
+                    }).catch(function() {
+                        report(false, status, endpoint, 'JSON parse error');
+                        if (allowFallback) {
+                            return postToken('/api/fcm-token', false);
+                        }
+                        return false;
+                    });
+                }).catch(function(err) {
+                    report(false, 0, endpoint, err && err.message ? err.message : 'network error');
+                    if (allowFallback) {
+                        return postToken('/api/fcm-token', false);
+                    }
+                    return false;
+                });
+            }
+
+            window.__MUBK_TOKEN_SYNC_IN_FLIGHT__ = true;
+            var primaryEndpoint = (csrfToken || xsrfCookie) ? '/user/fcm-token' : '/api/fcm-token';
+            postToken(primaryEndpoint, primaryEndpoint === '/user/fcm-token').finally(function() {
+                window.__MUBK_TOKEN_SYNC_IN_FLIGHT__ = false;
+            });
         })();
     """.trimIndent()
     webView.post {

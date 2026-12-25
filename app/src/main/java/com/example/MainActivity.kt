@@ -207,11 +207,12 @@ private fun MubarakTelecomApp(
         }
     }
 
-    // Keep JS bridge synced and immediately push fresh FCM token to dashboard if already loaded
-    LaunchedEffect(uiState.fcmToken, webView) {
+    // Keep JS bridge synced and immediately push fresh FCM token to dashboard once permitted
+    LaunchedEffect(uiState.fcmToken, uiState.hasNotificationPermission, webView) {
         val latest = uiState.fcmToken.orEmpty()
         jsBridge.tokenSnapshot = latest
-        if (latest.isNotBlank()) {
+        jsBridge.hasNotificationPermission = uiState.hasNotificationPermission
+        if (latest.isNotBlank() && uiState.hasNotificationPermission) {
             dispatchFcmTokenToWebView(webView, jsBridge)
         }
     }
