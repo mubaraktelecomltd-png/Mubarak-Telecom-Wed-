@@ -28,16 +28,32 @@ object NotificationHelper {
     fun ensureNotificationChannel(context: Context) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
-            val channel = NotificationChannel(
+            val channelName = context.getString(R.string.default_notification_channel_name)
+            val channelDesc = context.getString(R.string.default_notification_channel_desc)
+
+            val primaryChannel = NotificationChannel(
                 PortalConfig.NOTIFICATION_CHANNEL_ID,
-                context.getString(R.string.default_notification_channel_name),
+                channelName,
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
-                description = context.getString(R.string.default_notification_channel_desc)
+                description = channelDesc
                 enableVibration(true)
                 setShowBadge(true)
             }
-            manager.createNotificationChannel(channel)
+
+            // Matches 'channel_id' => 'default' sent by Laravel NotificationService
+            val laravelDefaultChannel = NotificationChannel(
+                "default",
+                channelName,
+                NotificationManager.IMPORTANCE_HIGH,
+            ).apply {
+                description = channelDesc
+                enableVibration(true)
+                setShowBadge(true)
+            }
+
+            manager.createNotificationChannel(primaryChannel)
+            manager.createNotificationChannel(laravelDefaultChannel)
         }
     }
 

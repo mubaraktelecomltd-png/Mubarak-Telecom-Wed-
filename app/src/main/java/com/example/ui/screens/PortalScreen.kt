@@ -5,8 +5,11 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
+import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -17,11 +20,11 @@ import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.runtime.key
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,62 +33,154 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.PortalConfig
 import com.example.data.PortalUiState
+import org.json.JSONObject
 
 class MubkJsBridge(
     private val packageName: String,
+    private val deviceId: String,
+    private val deviceName: String,
+    private val appVersion: String,
     @Volatile var tokenSnapshot: String = "",
     @Volatile var isAllowedOrigin: Boolean = false,
 ) {
+    internal fun userAgentVersion(): String = appVersion.ifBlank { "1.0" }
     @JavascriptInterface
-    fun getFcmToken(): String {
-        return if (isAllowedOrigin) tokenSnapshot else ""
-    }
+    fun getFcmToken(): String = if (isAllowedOrigin) tokenSnapshot else ""
 
     @JavascriptInterface
-    fun getPackageName(): String {
-        return if (isAllowedOrigin) packageName else ""
-    }
+    fun getPackageName(): String = if (isAllowedOrigin) packageName else ""
 
     @JavascriptInterface
-    fun isNativeApp(): Boolean {
-        return true
+    fun getPlatform(): String = if (isAllowedOrigin) "android" else ""
+
+    @JavascriptInterface
+    fun getDeviceId(): String = if (isAllowedOrigin) deviceId else ""
+
+    @JavascriptInterface
+    fun getDeviceName(): String = if (isAllowedOrigin) deviceName else ""
+
+    @JavascriptInterface
+    fun getAppVersion(): String = if (isAllowedOrigin) appVersion else ""
+
+    @JavascriptInterface
+    fun isNativeApp(): Boolean = true
+
+    @JavascriptInterface
+    fun getDevicePayloadJson(): String {
+        if (!isAllowedOrigin) return "{}"
+        return buildPayloadJsonString()
+    }
+
+    fun buildPayloadJsonString(): String {
+        return JSONObject().apply {
+            put("fcm_token", tokenSnapshot)
+            put("platform", "android")
+            put("device_id", deviceId)
+            put("device_name", deviceName)
+            put("app_version", appVersion)
+        }.toString()
+    }
+}
+
+fun dispatchFcmTokenToWebView(webView: WebView, jsBridge: MubkJsBridge) {
+    if (!jsBridge.isAllowedOrigin || jsBridge.tokenSnapshot.isBlank()) return
+    val payloadJson = jsBridge.buildPayloadJsonString()
+    val safeToken = JSONObject.quote(jsBridge.tokenSnapshot)
+    val script = """
+        (function() {
+            var payload = $payloadJson;
+            window.__MUBK_FCM_PAYLOAD__ = payload;
+            if (typeof window.onFcmTokenReady === 'function') {
+                try { window.onFcmTokenReady($safeToken, payload); } catch (e) {}
+            }
+            window.dispatchEvent(new CustomEvent('mubk:fcm-ready', { detail: payload }));
+
+            // Attach fcm_token to any /user/logout form so backend marks is_active = 0 on logout
+            try {
+                var forms = document.querySelectorAll('form[action*="/user/logout"], form[action$="/logout"]');
+                forms.forEach(function(form) {
+                    var existing = form.querySelector('input[name="fcm_token"]');
+                    if (!existing) {
+                        existing = document.createElement('input');
+                        existing.type = 'hidden';
+                        existing.name = 'fcm_token';
+                        form.appendChild(existing);
+                    }
+                    existing.value = payload.fcm_token;
+                });
+            } catch (e) {}
+
+            // Auto-sync FCM token on authenticated user pages (skip login/register/pin/public)
+            var path = window.location.pathname || '';
+            var isPublicOrAuthPage =
+                path === '/' ||
+                path === '/login' ||
+                path === '/about' ||
+                path === '/contact' ||
+                path.indexOf('/user/login') === 0 ||
+                path.indexOf('/user/register') === 0 ||
+                path.indexOf('/user/pin-verify') === 0 ||
+                path.indexOf('/user/quick-pin-login') === 0 ||
+                path.indexOf('/uaer-apps') === 0 ||
+                path.indexOf('/app') === 0;
+
+            if (isPublicOrAuthPage || !path.startsWith('/user/')) return;
+            if (window.__MUBK_TOKEN_SYNCED__ === payload.fcm_token) return;
+
+            var csrfMeta = document.querySelector('meta[name="csrf-token"]');
+            var csrfInput = document.querySelector('input[name="_token"]');
+            var csrfToken = csrfMeta ? csrfMeta.getAttribute('content') : (csrfInput ? csrfInput.value : '');
+
+            var endpoint = csrfToken ? '/user/fcm-token' : '/api/fcm-token';
+            var headers = {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-Requested-With': 'XMLHttpRequest'
+            };
+            if (csrfToken) {
+                headers['X-CSRF-TOKEN'] = csrfToken;
+            }
+
+            fetch(endpoint, {
+                method: 'POST',
+                credentials: 'same-origin',
+                headers: headers,
+                body: JSON.stringify(payload)
+            }).then(function(res) {
+                if (res && res.ok) {
+                    window.__MUBK_TOKEN_SYNCED__ = payload.fcm_token;
+                }
+            }).catch(function() {});
+        })();
+    """.trimIndent()
+    webView.post {
+        runCatching {
+            webView.evaluateJavascript(script, null)
+        }
     }
 }
 
@@ -100,7 +195,11 @@ fun createConfiguredWebView(
     onFileChooserRequested: (ValueCallback<Array<Uri>>) -> Unit,
     onOpenExternalLink: (Uri) -> Unit,
     onExternalAppMissing: () -> Unit,
+    onRendererGone: (String) -> Unit,
 ) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+    }
     val cookieManager = CookieManager.getInstance()
     cookieManager.setAcceptCookie(true)
     cookieManager.setAcceptThirdPartyCookies(webView, true)
@@ -114,12 +213,12 @@ fun createConfiguredWebView(
         mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         useWideViewPort = true
         loadWithOverviewMode = true
-        setSupportZoom(true)
-        builtInZoomControls = true
+        setSupportZoom(false)
+        builtInZoomControls = false
         displayZoomControls = false
         cacheMode = WebSettings.LOAD_DEFAULT
         mediaPlaybackRequiresUserGesture = false
-        userAgentString = "$userAgentString MubkPortalApp/1.0"
+        userAgentString = "$userAgentString MubarakTelecomApp/${jsBridge.userAgentVersion()}"
     }
 
     webView.addJavascriptInterface(jsBridge, "MubkApp")
@@ -186,18 +285,8 @@ fun createConfiguredWebView(
                 view?.canGoBack() == true,
                 view?.canGoForward() == true,
             )
-
-            // Notify portal JS cleanly when on the exact trusted origin
-            if (jsBridge.isAllowedOrigin && jsBridge.tokenSnapshot.isNotBlank()) {
-                val safeToken = jsBridge.tokenSnapshot
-                    .replace("\\", "\\\\")
-                    .replace("'", "\\'")
-                    .replace("\n", "")
-                    .replace("\r", "")
-                view?.evaluateJavascript(
-                    "if(typeof window.onFcmTokenReady==='function'){window.onFcmTokenReady('$safeToken');}",
-                    null,
-                )
+            if (view != null) {
+                dispatchFcmTokenToWebView(view, jsBridge)
             }
         }
 
@@ -210,6 +299,25 @@ fun createConfiguredWebView(
                 onPageError(error?.description?.toString())
             }
         }
+
+        override fun onRenderProcessGone(
+            view: WebView?,
+            detail: RenderProcessGoneDetail?,
+        ): Boolean {
+            val crashed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                detail?.didCrash() == true
+            } else {
+                true
+            }
+            Log.w(
+                "PortalWebView",
+                "WebView renderer process gone (didCrash=$crashed); recovering WebView.",
+            )
+            val fallbackUrl = PortalConfig.resolveTrustedUrlOrDefault(view?.url)
+            onRendererGone(fallbackUrl)
+            // Return true so the app stays alive instead of terminating
+            return true
+        }
     }
 }
 
@@ -217,198 +325,43 @@ fun createConfiguredWebView(
 fun PortalScreen(
     uiState: PortalUiState,
     webView: WebView,
-    onBackClick: () -> Unit,
-    onForwardClick: () -> Unit,
     onReloadClick: () -> Unit,
-    onHomeClick: () -> Unit,
-    onOpenInBrowserClick: () -> Unit,
-    onOpenSetupClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val context = LocalContext.current
-
-    Column(modifier = modifier.fillMaxSize()) {
-        // Compact modern browser bar
-        Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            tonalElevation = 1.dp,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 4.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    IconButton(
-                        onClick = onBackClick,
-                        enabled = uiState.canGoBack,
-                        modifier = Modifier.testTag("btn_web_back"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = stringResource(R.string.cd_back),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onForwardClick,
-                        enabled = uiState.canGoForward,
-                        modifier = Modifier.testTag("btn_web_forward"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                            contentDescription = stringResource(R.string.cd_forward),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-
-                    // Secure origin pill
-                    Surface(
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(50),
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(horizontal = 4.dp),
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Lock,
-                                contentDescription = stringResource(R.string.portal_secure_badge),
-                                tint = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.size(14.dp),
-                            )
-                            Text(
-                                text = Uri.parse(uiState.currentPageUrl).host ?: PortalConfig.ALLOWED_HOST,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
-
-                    IconButton(
-                        onClick = onHomeClick,
-                        modifier = Modifier.testTag("btn_home"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Home,
-                            contentDescription = stringResource(R.string.cd_home),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onReloadClick,
-                        modifier = Modifier.testTag("btn_reload"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Refresh,
-                            contentDescription = stringResource(R.string.cd_reload),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-
-                    IconButton(
-                        onClick = onOpenInBrowserClick,
-                        modifier = Modifier.testTag("btn_open_browser"),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.OpenInBrowser,
-                            contentDescription = stringResource(R.string.cd_open_browser),
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                }
-
-                if (uiState.isLoadingPage && !uiState.hasLoadError) {
-                    LinearProgressIndicator(
-                        progress = { (uiState.pageProgress.coerceIn(5, 100)) / 100f },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.5.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(1.dp)
-                            .background(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
-                    )
-                }
-            }
-        }
-
-        // Main WebView + states
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+    Box(modifier = modifier.fillMaxSize()) {
+        key(webView) {
             AndroidView(
                 factory = { webView },
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("portal_webview"),
             )
+        }
 
-            // Initial loading shimmer card before first content paints
-            androidx.compose.animation.AnimatedVisibility(
-                visible = uiState.isLoadingPage && uiState.pageProgress < 25 && !uiState.hasLoadError,
-                enter = fadeIn(),
-                exit = fadeOut(),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(MaterialTheme.colorScheme.background),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(14.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(76.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.primaryContainer),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            CircularProgressIndicator(
-                                color = MaterialTheme.colorScheme.primary,
-                                strokeWidth = 3.dp,
-                                modifier = Modifier.size(34.dp),
-                            )
-                        }
-                        Text(
-                            text = context.getString(R.string.app_name),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onBackground,
-                        )
-                        Text(
-                            text = stringResource(R.string.portal_loading),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
+        // Subtle thin top progress indicator visible only during page load
+        AnimatedVisibility(
+            visible = uiState.isLoadingPage && uiState.pageProgress in 1..99 && !uiState.hasLoadError,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
+            LinearProgressIndicator(
+                progress = { (uiState.pageProgress.coerceIn(5, 100)) / 100f },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.5.dp),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
+            )
+        }
 
-            // Friendly offline / server error view
-            androidx.compose.animation.AnimatedVisibility(
-                visible = uiState.hasLoadError,
-                enter = fadeIn(),
-                exit = fadeOut(),
-            ) {
-                OfflineErrorView(
-                    onRetryClick = onReloadClick,
-                    onOpenSetupClick = onOpenSetupClick,
-                )
-            }
+        // Clean full-screen offline / server error view
+        AnimatedVisibility(
+            visible = uiState.hasLoadError,
+            enter = fadeIn(),
+            exit = fadeOut(),
+        ) {
+            OfflineErrorView(onRetryClick = onReloadClick)
         }
     }
 }
@@ -416,7 +369,6 @@ fun PortalScreen(
 @Composable
 private fun OfflineErrorView(
     onRetryClick: () -> Unit,
-    onOpenSetupClick: () -> Unit,
 ) {
     val previewPainter = if (LocalInspectionMode.current) {
         painterResource(R.drawable.img_offline_art)
@@ -482,25 +434,6 @@ private fun OfflineErrorView(
                 )
                 Spacer(modifier = Modifier.size(8.dp))
                 Text(text = stringResource(R.string.btn_retry))
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            OutlinedButton(
-                onClick = onOpenSetupClick,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("btn_offline_open_setup"),
-                shape = RoundedCornerShape(14.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.NotificationsActive,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.size(8.dp))
-                Text(text = stringResource(R.string.btn_open_setup))
             }
         }
     }

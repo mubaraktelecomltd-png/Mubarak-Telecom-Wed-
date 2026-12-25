@@ -42,6 +42,12 @@ object PortalConfig {
     }
 
     fun resolveTrustedUrlOrDefault(rawUrl: String?): String {
-        return if (isTrustedPortalUrl(rawUrl)) rawUrl!!.trim() else LOGIN_URL
+        val trimmed = rawUrl?.trim().orEmpty()
+        if (trimmed.isEmpty()) return LOGIN_URL
+        if (trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.contains('\\')) {
+            val resolved = "https://$ALLOWED_HOST$trimmed"
+            return if (isTrustedPortalUrl(resolved)) resolved else LOGIN_URL
+        }
+        return if (isTrustedPortalUrl(trimmed)) trimmed else LOGIN_URL
     }
 }
