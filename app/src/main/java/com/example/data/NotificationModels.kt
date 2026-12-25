@@ -50,6 +50,12 @@ data class PortalUiState(
     val isRefreshingToken: Boolean = false,
     val startPage: StartPageOption = StartPageOption.LOGIN,
     val alerts: List<PushAlertItem> = emptyList(),
+    val isBiometricSupported: Boolean = false,
+    val isBiometricLockEnabled: Boolean = false,
+    val biometricPromptShown: Boolean = false,
+    val isAppLocked: Boolean = false,
+    val showEnableBiometricDialog: Boolean = false,
+    val biometricError: String? = null,
 ) {
     val unreadAlertCount: Int
         get() = alerts.count { !it.isRead }

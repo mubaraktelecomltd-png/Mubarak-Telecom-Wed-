@@ -92,4 +92,20 @@
     <string name="splash_title">Mubarak Telecom</string>
     <string name="splash_subtitle">নিরাপদ লগইন ও রিয়েল-টাইম পুশ নোটিফিকেশন</string>
     <string name="splash_badge">Android 7+</string>
+
+    <!-- Biometric / Fingerprint Login -->
+    <string name="biometric_prompt_title">ফিঙ্গারপ্রিন্ট যাচাই</string>
+    <string name="biometric_prompt_subtitle">Mubarak Telecom-এ প্রবেশ করতে আপনার ফিঙ্গারপ্রিন্ট দিন</string>
+    <string name="biometric_prompt_negative">পাসওয়ার্ড দিয়ে লগইন</string>
+    <string name="biometric_lock_title">অ্যাপ লক করা আছে</string>
+    <string name="biometric_lock_subtitle">নিরাপদে ড্যাশবোর্ডে প্রবেশ করতে ফিঙ্গারপ্রিন্ট বা ফেস যাচাই করুন</string>
+    <string name="biometric_btn_unlock">ফিঙ্গারপ্রিন্ট দিয়ে খুলুন</string>
+    <string name="biometric_btn_password">পাসওয়ার্ড দিয়ে লগইন করুন</string>
+    <string name="biometric_cd_icon">ফিঙ্গারপ্রিন্ট আইকন</string>
+    <string name="biometric_enable_dialog_title">ফিঙ্গারপ্রিন্ট লক চালু করবেন?</string>
+    <string name="biometric_enable_dialog_body">পরের বার অ্যাপ খুললেই দ্রুত ও নিরাপদে প্রবেশ করতে ফিঙ্গারপ্রিন্ট ব্যবহার করতে পারবেন।</string>
+    <string name="biometric_enable_confirm">চালু করুন</string>
+    <string name="biometric_enable_cancel">এখন নয়</string>
+    <string name="biometric_msg_enabled">ফিঙ্গারপ্রিন্ট লক সফলভাবে চালু হয়েছে</string>
+    <string name="biometric_msg_failed">ফিঙ্গারপ্রিন্ট মেলেনি, আবার চেষ্টা করুন</string>
 </resources>

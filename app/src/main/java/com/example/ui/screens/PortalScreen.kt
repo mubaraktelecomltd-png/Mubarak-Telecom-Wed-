@@ -64,9 +64,13 @@ class MubkJsBridge(
     private val deviceId: String,
     private val deviceName: String,
     private val appVersion: String,
+    private val onRequestBiometricAuth: (callbackName: String) -> Unit = {},
+    private val onSetBiometricLockEnabled: (enabled: Boolean) -> Unit = {},
     @Volatile var tokenSnapshot: String = "",
     @Volatile var isAllowedOrigin: Boolean = false,
     @Volatile var hasNotificationPermission: Boolean = false,
+    @Volatile var isBiometricSupported: Boolean = false,
+    @Volatile var isBiometricLockEnabledFlag: Boolean = false,
 ) {
     internal fun userAgentVersion(): String = appVersion.ifBlank { "1.0" }
     @JavascriptInterface
@@ -89,6 +93,25 @@ class MubkJsBridge(
 
     @JavascriptInterface
     fun isNativeApp(): Boolean = true
+
+    @JavascriptInterface
+    fun isBiometricAvailable(): Boolean = isAllowedOrigin && isBiometricSupported
+
+    @JavascriptInterface
+    fun isBiometricLockEnabled(): Boolean = isAllowedOrigin && isBiometricLockEnabledFlag
+
+    @JavascriptInterface
+    fun setBiometricLockEnabled(enabled: Boolean) {
+        if (!isAllowedOrigin) return
+        onSetBiometricLockEnabled(enabled)
+    }
+
+    @JavascriptInterface
+    fun requestBiometricAuth(callbackName: String) {
+        if (!isAllowedOrigin) return
+        if (!SAFE_JS_CALLBACK.matches(callbackName)) return
+        onRequestBiometricAuth(callbackName)
+    }
 
     @JavascriptInterface
     fun getDevicePayloadJson(): String {
@@ -115,6 +138,50 @@ class MubkJsBridge(
             put("device_name", deviceName)
             put("app_version", appVersion)
         }.toString()
+    }
+
+    companion object {
+        private val SAFE_JS_CALLBACK = Regex("^[A-Za-z_][A-Za-z0-9_]{0,63}$")
+    }
+}
+
+fun dispatchBiometricStatusToWebView(webView: WebView, jsBridge: MubkJsBridge) {
+    if (!jsBridge.isAllowedOrigin) return
+    val supported = jsBridge.isBiometricSupported
+    val lockEnabled = jsBridge.isBiometricLockEnabledFlag
+    val script = """
+        (function() {
+            window.__MUBK_BIOMETRIC_SUPPORTED__ = $supported;
+            window.__MUBK_BIOMETRIC_LOCK_ENABLED__ = $lockEnabled;
+            window.dispatchEvent(new CustomEvent('mubk:biometric-status', {
+                detail: { supported: $supported, lockEnabled: $lockEnabled }
+            }));
+        })();
+    """.trimIndent()
+    webView.post {
+        runCatching {
+            webView.evaluateJavascript(script, null)
+        }
+    }
+}
+
+fun invokeBiometricJsCallback(webView: WebView, callbackName: String, success: Boolean, message: String = "") {
+    val safeName = callbackName.takeIf { Regex("^[A-Za-z_][A-Za-z0-9_]{0,63}$").matches(it) } ?: return
+    val safeMessage = JSONObject.quote(message)
+    val script = """
+        (function() {
+            if (typeof window['$safeName'] === 'function') {
+                try { window['$safeName']($success, $safeMessage); } catch (e) {}
+            }
+            window.dispatchEvent(new CustomEvent('mubk:biometric-result', {
+                detail: { success: $success, message: $safeMessage }
+            }));
+        })();
+    """.trimIndent()
+    webView.post {
+        runCatching {
+            webView.evaluateJavascript(script, null)
+        }
     }
 }
 
@@ -361,6 +428,7 @@ fun createConfiguredWebView(
                 view?.canGoForward() == true,
             )
             if (view != null) {
+                dispatchBiometricStatusToWebView(view, jsBridge)
                 dispatchFcmTokenToWebView(view, jsBridge)
             }
         }

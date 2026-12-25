@@ -12,24 +12,29 @@ import android.provider.Settings
 import android.view.ViewGroup
 import android.webkit.ValueCallback
 import android.webkit.WebView
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.biometric.BiometricPrompt
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -40,22 +45,29 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.PortalConfig
+import com.example.security.BiometricHelper
 import com.example.ui.PortalViewModel
+import com.example.ui.screens.BiometricLockScreen
 import com.example.ui.screens.MubkJsBridge
 import com.example.ui.screens.PortalScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.createConfiguredWebView
+import com.example.ui.screens.dispatchBiometricStatusToWebView
 import com.example.ui.screens.dispatchFcmTokenToWebView
+import com.example.ui.screens.invokeBiometricJsCallback
 import com.example.ui.theme.MubkPortalTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private val viewModel: PortalViewModel by viewModels()
 
@@ -75,6 +87,7 @@ class MainActivity : ComponentActivity() {
 
                 Box(modifier = Modifier.fillMaxSize()) {
                     MubarakTelecomApp(
+                        activity = this@MainActivity,
                         viewModel = viewModel,
                         isSplashVisible = showSplash,
                     )
@@ -99,6 +112,7 @@ class MainActivity : ComponentActivity() {
 @SuppressLint("HardwareIds")
 @Composable
 private fun MubarakTelecomApp(
+    activity: FragmentActivity,
     viewModel: PortalViewModel,
     isSplashVisible: Boolean,
 ) {
@@ -109,6 +123,7 @@ private fun MubarakTelecomApp(
     val coroutineScope = rememberCoroutineScope()
 
     var pendingFileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
+    var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
@@ -126,26 +141,70 @@ private fun MubarakTelecomApp(
         }
     }
 
+    val triggerBiometricUnlock: () -> Unit = remember(activity, viewModel) {
+        {
+            viewModel.setBiometricError(null)
+            BiometricHelper.authenticate(
+                activity = activity,
+                onSuccess = {
+                    viewModel.unlockApp()
+                },
+                onError = { errorCode, message ->
+                    if (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON) {
+                        viewModel.usePasswordFallback()
+                    } else if (errorCode != BiometricPrompt.ERROR_USER_CANCELED) {
+                        viewModel.setBiometricError(message)
+                    }
+                },
+                onFailed = {
+                    viewModel.setBiometricError(
+                        activity.getString(R.string.biometric_msg_failed)
+                    )
+                },
+            )
+        }
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.refreshEnvironmentStatus()
+            when (event) {
+                Lifecycle.Event.ON_STOP -> viewModel.onAppBackgrounded()
+                Lifecycle.Event.ON_START -> viewModel.onAppForegrounded()
+                Lifecycle.Event.ON_RESUME -> viewModel.refreshEnvironmentStatus()
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    // Request notification permission on Android 13+ after splash finishes
+    // Auto-show native BiometricPrompt when locked after splash finishes
+    var lastAutoPromptLockedState by remember { mutableStateOf(false) }
+    LaunchedEffect(isSplashVisible, uiState.isAppLocked) {
+        if (!isSplashVisible && uiState.isAppLocked && !lastAutoPromptLockedState) {
+            lastAutoPromptLockedState = true
+            triggerBiometricUnlock()
+        } else if (!uiState.isAppLocked) {
+            lastAutoPromptLockedState = false
+        }
+    }
+
+    // Request notification permission on Android 13+ after splash finishes and app is unlocked
     var askedPermissionOnce by remember { mutableStateOf(false) }
-    LaunchedEffect(isSplashVisible) {
-        if (!isSplashVisible && !askedPermissionOnce && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !uiState.hasNotificationPermission) {
+    LaunchedEffect(isSplashVisible, uiState.isAppLocked) {
+        if (
+            !isSplashVisible &&
+            !uiState.isAppLocked &&
+            !askedPermissionOnce &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            !uiState.hasNotificationPermission
+        ) {
             askedPermissionOnce = true
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
     }
 
-    val jsBridge = remember(context.packageName) {
+    val jsBridge = remember(context.packageName, activity) {
         val androidId = runCatching {
             Settings.Secure.getString(context.contentResolver, Settings.Secure.ANDROID_ID)
         }.getOrNull().orEmpty()
@@ -159,6 +218,32 @@ private fun MubarakTelecomApp(
             deviceId = androidId,
             deviceName = deviceName,
             appVersion = BuildConfig.VERSION_NAME,
+            onRequestBiometricAuth = { callbackName ->
+                activity.runOnUiThread {
+                    BiometricHelper.authenticate(
+                        activity = activity,
+                        onSuccess = {
+                            webViewRef?.let { wv ->
+                                invokeBiometricJsCallback(wv, callbackName, true, "ok")
+                            }
+                        },
+                        onError = { _, message ->
+                            webViewRef?.let { wv ->
+                                invokeBiometricJsCallback(wv, callbackName, false, message)
+                            }
+                        },
+                    )
+                }
+            },
+            onSetBiometricLockEnabled = { enabled ->
+                activity.runOnUiThread {
+                    if (enabled && BiometricHelper.canAuthenticate(activity)) {
+                        viewModel.enableBiometricLock()
+                    } else if (!enabled) {
+                        viewModel.disableBiometricLock()
+                    }
+                }
+            },
         )
     }
 
@@ -207,18 +292,10 @@ private fun MubarakTelecomApp(
         }
     }
 
-    // Keep JS bridge synced and immediately push fresh FCM token to dashboard once permitted
-    LaunchedEffect(uiState.fcmToken, uiState.hasNotificationPermission, webView) {
-        val latest = uiState.fcmToken.orEmpty()
-        jsBridge.tokenSnapshot = latest
-        jsBridge.hasNotificationPermission = uiState.hasNotificationPermission
-        if (latest.isNotBlank() && uiState.hasNotificationPermission) {
-            dispatchFcmTokenToWebView(webView, jsBridge)
-        }
-    }
-
     DisposableEffect(webView) {
+        webViewRef = webView
         onDispose {
+            if (webViewRef === webView) webViewRef = null
             pendingFileCallback?.onReceiveValue(null)
             pendingFileCallback = null
             runCatching {
@@ -227,6 +304,23 @@ private fun MubarakTelecomApp(
                 webView.stopLoading()
                 webView.destroy()
             }
+        }
+    }
+
+    // Keep JS bridge synced with biometric availability and lock setting
+    LaunchedEffect(uiState.isBiometricSupported, uiState.isBiometricLockEnabled, webView) {
+        jsBridge.isBiometricSupported = uiState.isBiometricSupported
+        jsBridge.isBiometricLockEnabledFlag = uiState.isBiometricLockEnabled
+        dispatchBiometricStatusToWebView(webView, jsBridge)
+    }
+
+    // Keep JS bridge synced and immediately push fresh FCM token to dashboard once permitted
+    LaunchedEffect(uiState.fcmToken, uiState.hasNotificationPermission, webView) {
+        val latest = uiState.fcmToken.orEmpty()
+        jsBridge.tokenSnapshot = latest
+        jsBridge.hasNotificationPermission = uiState.hasNotificationPermission
+        if (latest.isNotBlank() && uiState.hasNotificationPermission) {
+            dispatchFcmTokenToWebView(webView, jsBridge)
         }
     }
 
@@ -240,24 +334,77 @@ private fun MubarakTelecomApp(
         viewModel.consumePendingWebUrl()
     }
 
-    BackHandler(enabled = uiState.canGoBack) {
+    BackHandler(enabled = uiState.canGoBack && !uiState.isAppLocked) {
         webView.goBack()
         viewModel.onNavStateChanged(webView.canGoBack(), webView.canGoForward())
     }
 
-    Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        contentWindowInsets = WindowInsets.safeDrawing,
-        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
-    ) { innerPadding ->
-        PortalScreen(
-            uiState = uiState,
-            webView = webView,
-            onReloadClick = {
-                viewModel.clearPageError()
-                webView.reload()
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        ) { innerPadding ->
+            PortalScreen(
+                uiState = uiState,
+                webView = webView,
+                onReloadClick = {
+                    viewModel.clearPageError()
+                    webView.reload()
+                },
+                modifier = Modifier.padding(innerPadding),
+            )
+        }
+
+        AnimatedVisibility(
+            visible = uiState.isAppLocked,
+            enter = fadeIn(animationSpec = tween(durationMillis = 200)),
+            exit = fadeOut(animationSpec = tween(durationMillis = 250)),
+        ) {
+            BiometricLockScreen(
+                errorMessage = uiState.biometricError,
+                onUnlockClick = triggerBiometricUnlock,
+                onUsePasswordClick = { viewModel.usePasswordFallback() },
+            )
+        }
+    }
+
+    // One-time prompt to enable native fingerprint lock after first successful login
+    if (uiState.showEnableBiometricDialog && !uiState.isAppLocked && !isSplashVisible) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissEnableBiometricDialog() },
+            title = { Text(text = stringResource(R.string.biometric_enable_dialog_title)) },
+            text = { Text(text = stringResource(R.string.biometric_enable_dialog_body)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.dismissEnableBiometricDialog()
+                        BiometricHelper.authenticate(
+                            activity = activity,
+                            onSuccess = {
+                                viewModel.enableBiometricLock()
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        context.getString(R.string.biometric_msg_enabled)
+                                    )
+                                }
+                            },
+                            onError = { _, _ -> },
+                        )
+                    },
+                    modifier = Modifier.testTag("btn_biometric_dialog_enable"),
+                ) {
+                    Text(text = stringResource(R.string.biometric_enable_confirm))
+                }
             },
-            modifier = Modifier.padding(innerPadding),
+            dismissButton = {
+                TextButton(
+                    onClick = { viewModel.dismissEnableBiometricDialog() },
+                    modifier = Modifier.testTag("btn_biometric_dialog_cancel"),
+                ) {
+                    Text(text = stringResource(R.string.biometric_enable_cancel))
+                }
+            },
         )
     }
 }

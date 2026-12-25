@@ -3,6 +3,7 @@ package com.example.data
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -20,6 +21,8 @@ class PortalStore(private val context: Context) {
     private val fcmTokenKey = stringPreferencesKey("fcm_token")
     private val startPageKey = stringPreferencesKey("start_page")
     private val alertsJsonKey = stringPreferencesKey("alerts_json")
+    private val biometricLockEnabledKey = booleanPreferencesKey("biometric_lock_enabled")
+    private val biometricPromptShownKey = booleanPreferencesKey("biometric_prompt_shown")
 
     val fcmTokenFlow: Flow<String?> = context.portalDataStore.data.map { prefs ->
         prefs[fcmTokenKey]?.takeIf { it.isNotBlank() }
@@ -33,6 +36,14 @@ class PortalStore(private val context: Context) {
         decodeAlerts(prefs[alertsJsonKey])
     }
 
+    val biometricLockEnabledFlow: Flow<Boolean> = context.portalDataStore.data.map { prefs ->
+        prefs[biometricLockEnabledKey] ?: false
+    }
+
+    val biometricPromptShownFlow: Flow<Boolean> = context.portalDataStore.data.map { prefs ->
+        prefs[biometricPromptShownKey] ?: false
+    }
+
     suspend fun saveFcmToken(token: String) {
         if (token.isBlank()) return
         context.portalDataStore.edit { prefs ->
@@ -43,6 +54,18 @@ class PortalStore(private val context: Context) {
     suspend fun setStartPage(option: StartPageOption) {
         context.portalDataStore.edit { prefs ->
             prefs[startPageKey] = option.key
+        }
+    }
+
+    suspend fun setBiometricLockEnabled(enabled: Boolean) {
+        context.portalDataStore.edit { prefs ->
+            prefs[biometricLockEnabledKey] = enabled
+        }
+    }
+
+    suspend fun setBiometricPromptShown(shown: Boolean) {
+        context.portalDataStore.edit { prefs ->
+            prefs[biometricPromptShownKey] = shown
         }
     }
 
