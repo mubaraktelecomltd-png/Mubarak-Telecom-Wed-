@@ -40,7 +40,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -824,23 +823,6 @@ fun PortalScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .testTag("portal_webview"),
-            )
-        }
-
-        // Subtle thin top progress indicator visible only during page load
-        AnimatedVisibility(
-            visible = uiState.isLoadingPage && uiState.pageProgress in 1..99 && !uiState.hasLoadError,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.TopCenter),
-        ) {
-            LinearProgressIndicator(
-                progress = { (uiState.pageProgress.coerceIn(5, 100)) / 100f },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(2.5.dp),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
             )
         }
 
