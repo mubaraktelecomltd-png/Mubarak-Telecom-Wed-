@@ -549,6 +549,15 @@ fun injectWebViewCompatibilityFixes(
                             'padding: 5px 14px !important;' +
                             'border-radius: 999px !important;' +
                         '}' +
+                        /* Avoid clunky double-pill when the active nav button itself already has a dark-blue fill */
+                        '.user-bottom-nav button.nav-btn-item.active {' +
+                            'border-radius: 16px !important;' +
+                        '}' +
+                        '.user-bottom-nav button.nav-btn-item.active i {' +
+                            'background: rgba(255, 255, 255, 0.22) !important;' +
+                            'color: #ffffff !important;' +
+                            'padding: 4px 12px !important;' +
+                        '}' +
                         /* Keep sticky app header anchored cleanly ABOVE modals with subtle native elevation */
                         '#persistentAppHeader, .app-header {' +
                             'position: fixed !important;' +
@@ -575,7 +584,12 @@ fun injectWebViewCompatibilityFixes(
                             'inset: var(--mubk-header-offset, 68px) 0 0 0 !important;' +
                             'width: 100% !important;' +
                             'height: auto !important;' +
-                            'z-index: 2147483000 !important;' +
+                            'z-index: 2147483150 !important;' +
+                            'box-sizing: border-box !important;' +
+                        '}' +
+                        '.notif-sheet-backdrop:not(.open), #adminNotifModal:not(.open), .services-hub-backdrop:not(.open), #servicesHubModal:not(.open) {' +
+                            'display: none !important;' +
+                            'pointer-events: none !important;' +
                         '}' +
                         '.notif-sheet-backdrop.open, #adminNotifModal.open, .services-hub-backdrop.open, #servicesHubModal.open {' +
                             'display: flex !important;' +
@@ -584,6 +598,9 @@ fun injectWebViewCompatibilityFixes(
                             'visibility: visible !important;' +
                             'opacity: 1 !important;' +
                             'pointer-events: auto !important;' +
+                            'background: rgba(15, 23, 42, 0.58) !important;' +
+                            'padding: 0 !important;' +
+                            'margin: 0 !important;' +
                         '}' +
                         '.modal-backdrop, #balanceModal.modal-backdrop, #addMoneyModal.modal-backdrop, #levelsModal.modal-backdrop {' +
                             'position: fixed !important;' +
@@ -632,22 +649,117 @@ fun injectWebViewCompatibilityFixes(
                             'border-radius: 22px !important;' +
                             'box-shadow: 0 22px 52px -12px rgba(15, 23, 42, 0.36) !important;' +
                         '}' +
-                        '.notif-sheet-card, .services-hub-card {' +
+                        /* Solid, opaque, native fintech bottom sheets for Notifications & All Services */
+                        '.notif-sheet-card, .services-hub-card, #servicesHubModal > div, .services-hub-backdrop > div {' +
                             'display: flex !important;' +
                             'flex-direction: column !important;' +
+                            'position: relative !important;' +
                             'width: 100% !important;' +
-                            'max-width: 500px !important;' +
-                            'max-height: calc(100% - 14px) !important;' +
+                            'max-width: 520px !important;' +
+                            'max-height: calc(100% - 12px) !important;' +
                             'overflow: hidden !important;' +
                             'animation: none !important;' +
                             'transform: none !important;' +
                             'opacity: 1 !important;' +
                             'visibility: visible !important;' +
+                            'background: #ffffff !important;' +
                             'background-color: #ffffff !important;' +
                             'color: #0f172a !important;' +
-                            'border-radius: 24px 24px 0 0 !important;' +
-                            'box-shadow: 0 -10px 36px rgba(6, 20, 46, 0.28) !important;' +
+                            'border-radius: 26px 26px 0 0 !important;' +
+                            'box-shadow: 0 -14px 44px rgba(15, 23, 42, 0.30) !important;' +
+                            'box-sizing: border-box !important;' +
+                            'margin: 0 auto !important;' +
                         '}' +
+                        '.services-hub-card .services-hub-body, #servicesHubModal .services-hub-body, .services-hub-card [class*="body"], .services-hub-card [class*="scroll"], #servicesHubModal [class*="scroll"] {' +
+                            'overflow-y: auto !important;' +
+                            '-webkit-overflow-scrolling: touch !important;' +
+                            'flex: 1 1 auto !important;' +
+                            'background: #ffffff !important;' +
+                            'padding: 12px 14px 28px !important;' +
+                            'box-sizing: border-box !important;' +
+                        '}' +
+                        '.services-hub-card [class*="section"], #servicesHubModal [class*="section"] {' +
+                            'background: #f8fafc !important;' +
+                            'border: 1px solid #e2e8f0 !important;' +
+                            'border-radius: 18px !important;' +
+                            'padding: 14px 10px !important;' +
+                            'margin-bottom: 12px !important;' +
+                            'box-sizing: border-box !important;' +
+                        '}' +
+                        '.services-hub-card .tile, #servicesHubModal .tile {' +
+                            'position: static !important;' +
+                            'float: none !important;' +
+                            'background: transparent !important;' +
+                        '}' +
+                        '.services-hub-card .grid-4, #servicesHubModal .grid-4 {' +
+                            'display: grid !important;' +
+                            'grid-template-columns: repeat(4, minmax(0, 1fr)) !important;' +
+                            'gap: 14px 6px !important;' +
+                            'width: 100% !important;' +
+                        '}' +
+                        /* Custom flagship Login Notification Sheet matching user reference */
+                        '#mubkLoginNoticeOverlay {' +
+                            'position: fixed !important;' +
+                            'top: var(--mubk-header-offset, 68px) !important;' +
+                            'left: 0 !important; right: 0 !important; bottom: 0 !important;' +
+                            'inset: var(--mubk-header-offset, 68px) 0 0 0 !important;' +
+                            'z-index: 2147483400 !important;' +
+                            'background: rgba(15, 23, 42, 0.56) !important;' +
+                            'display: flex !important;' +
+                            'align-items: flex-end !important;' +
+                            'justify-content: center !important;' +
+                            'padding: 0 !important;' +
+                            'margin: 0 !important;' +
+                            'box-sizing: border-box !important;' +
+                            'animation: mubkFadeIn 0.22s ease-out !important;' +
+                        '}' +
+                        '@keyframes mubkFadeIn { from { opacity: 0; } to { opacity: 1; } }' +
+                        '@keyframes mubkSheetUp { from { transform: translateY(32px); opacity: 0.6; } to { transform: translateY(0); opacity: 1; } }' +
+                        '.mubk-notice-card {' +
+                            'width: 100% !important;' +
+                            'max-width: 520px !important;' +
+                            'max-height: 90% !important;' +
+                            'background: #ffffff !important;' +
+                            'border-radius: 26px 26px 0 0 !important;' +
+                            'box-shadow: 0 -16px 48px rgba(15, 23, 42, 0.30) !important;' +
+                            'display: flex !important;' +
+                            'flex-direction: column !important;' +
+                            'overflow: hidden !important;' +
+                            'box-sizing: border-box !important;' +
+                            'animation: mubkSheetUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) !important;' +
+                        '}' +
+                        '.mubk-notice-handle {' +
+                            'width: 42px; height: 4px; border-radius: 999px; background: #cbd5e1; margin: 10px auto 2px; flex: 0 0 auto;' +
+                        '}' +
+                        '.mubk-notice-header {' +
+                            'display: flex; align-items: center; gap: 12px; padding: 12px 18px 12px; flex: 0 0 auto;' +
+                        '}' +
+                        '.mubk-notice-bell {' +
+                            'width: 42px; height: 42px; border-radius: 13px; background: #eff6ff; color: #0047ab; display: flex; align-items: center; justify-content: center; flex: 0 0 auto;' +
+                        '}' +
+                        '.mubk-notice-head-text { flex: 1 1 auto; min-width: 0; }' +
+                        '.mubk-notice-heading { font-size: 17px; font-weight: 800; color: #0f172a; line-height: 1.25; margin: 0; }' +
+                        '.mubk-notice-time { display: flex; align-items: center; gap: 5px; font-size: 12px; color: #64748b; margin-top: 3px; font-weight: 500; }' +
+                        '.mubk-notice-close {' +
+                            'width: 36px; height: 36px; border-radius: 50%; border: 0; background: #f1f5f9; color: #334155; font-size: 22px; line-height: 1; display: flex; align-items: center; justify-content: center; cursor: pointer; flex: 0 0 auto;' +
+                        '}' +
+                        '.mubk-notice-scroll { overflow-y: auto; -webkit-overflow-scrolling: touch; padding: 4px 18px 14px; flex: 1 1 auto; }' +
+                        '.mubk-notice-banner { width: 100%; max-height: 220px; object-fit: cover; border-radius: 16px; display: block; margin: 0 0 14px; box-shadow: 0 6px 18px -6px rgba(15, 23, 42, 0.20); }' +
+                        '.mubk-notice-box {' +
+                            'background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 16px; padding: 14px 16px; color: #1e293b; font-size: 14.5px; line-height: 1.62; word-break: break-word;' +
+                        '}' +
+                        '.mubk-notice-box-title { font-size: 15.5px; font-weight: 700; color: #0f172a; margin: 0 0 8px; }' +
+                        '.mubk-notice-box-body { white-space: pre-line; margin: 0; }' +
+                        '.mubk-notice-box a { color: #0047ab; font-weight: 600; text-decoration: underline; word-break: break-all; }' +
+                        '.mubk-notice-pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 12px; }' +
+                        '.mubk-notice-pager button { border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; border-radius: 10px; padding: 7px 14px; font-size: 12.5px; font-weight: 700; cursor: pointer; }' +
+                        '.mubk-notice-pager button:disabled { opacity: 0.42; }' +
+                        '.mubk-notice-pager span { font-size: 12.5px; font-weight: 700; color: #475569; }' +
+                        '.mubk-notice-footer { padding: 12px 18px 18px; background: #ffffff; border-top: 1px solid #f1f5f9; flex: 0 0 auto; }' +
+                        '.mubk-notice-ok {' +
+                            'width: 100%; height: 48px; border: 0; border-radius: 14px; background: linear-gradient(135deg, #1d4ed8 0%, #0047ab 100%); color: #ffffff; font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; box-shadow: 0 8px 20px -6px rgba(0, 71, 171, 0.46);' +
+                        '}' +
+                        '.mubk-notice-ok:active { transform: scale(0.98); }' +
                         '.notif-list-scroll { overflow-y: auto !important; -webkit-overflow-scrolling: touch !important; flex: 1 1 auto !important; }' +
                         '.modal-title { color: #0f172a !important; display: flex !important; align-items: center !important; margin: 0 44px 16px 0 !important; }' +
                         /* Crisp Balance Check Modal matching user reference */
@@ -810,7 +922,120 @@ fun injectWebViewCompatibilityFixes(
                     }, { passive: true });
                 }
 
-                // Auto-display active login notice from notifications table ONCE per login session
+                // Flagship Login Notification Popup Sheet (shows EVERY login from notifications table)
+                function mubkEscapeHtml(str) {
+                    return String(str == null ? '' : str)
+                        .replace(/&/g, '&amp;')
+                        .replace(/</g, '&lt;')
+                        .replace(/>/g, '&gt;')
+                        .replace(/"/g, '&quot;')
+                        .replace(/'/g, '&#39;');
+                }
+                function mubkLinkify(str) {
+                    var safe = mubkEscapeHtml(str);
+                    return safe.replace(/(https?:\/\/[^\s<>"']+)/gi, function(url) {
+                        return '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a>';
+                    });
+                }
+                function mubkSafeImgUrl(url) {
+                    var u = String(url || '').trim();
+                    if (!u) return '';
+                    if (u.indexOf('https://') === 0 || u.indexOf('http://') === 0 || (u.indexOf('/') === 0 && u.indexOf('//') !== 0)) {
+                        return u;
+                    }
+                    return '';
+                }
+                function mubkOpenLoginNoticeSheet(notices) {
+                    if (!Array.isArray(notices) || notices.length === 0) return;
+                    var existing = document.getElementById('mubkLoginNoticeOverlay');
+                    if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+
+                    var currentIndex = 0;
+                    var offsetPx = syncHeaderOffsetVar();
+                    var overlay = document.createElement('div');
+                    overlay.id = 'mubkLoginNoticeOverlay';
+                    overlay.style.setProperty('top', offsetPx + 'px', 'important');
+                    overlay.style.setProperty('inset', offsetPx + 'px 0 0 0', 'important');
+
+                    var card = document.createElement('div');
+                    card.className = 'mubk-notice-card';
+
+                    function closeSheet() {
+                        if (overlay && overlay.parentNode) overlay.parentNode.removeChild(overlay);
+                    }
+
+                    function renderNotice() {
+                        var n = notices[currentIndex] || {};
+                        var rawTitle = String(n.title || '').trim();
+                        var rawBody = String(n.body || n.message || n.description || n.content || '').trim();
+                        var rawTime = String(n.time || n.created_at_formatted || n.created_at || n.date || '').trim();
+                        var rawImg = mubkSafeImgUrl(n.image_url || n.image || n.banner_url || n.banner || n.photo || n.img || '');
+
+                        var html = '';
+                        html += '<div class="mubk-notice-handle"></div>';
+                        html += '<div class="mubk-notice-header">';
+                        html += '  <div class="mubk-notice-bell"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22zm6.36-6.36-.86-.86V11a5.5 5.5 0 0 0-4-5.29V5a1.5 1.5 0 0 0-3 0v.71A5.5 5.5 0 0 0 6.5 11v3.78l-.86.86A1.5 1.5 0 0 0 6.7 18h10.6a1.5 1.5 0 0 0 1.06-2.36z"/></svg></div>';
+                        html += '  <div class="mubk-notice-head-text">';
+                        html += '    <h3 class="mubk-notice-heading">নোটিফিকেশন</h3>';
+                        if (rawTime) {
+                            html += '    <div class="mubk-notice-time"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>' + mubkEscapeHtml(rawTime) + '</span></div>';
+                        }
+                        html += '  </div>';
+                        html += '  <button type="button" class="mubk-notice-close" id="mubkNoticeCloseBtn" aria-label="Close">&times;</button>';
+                        html += '</div>';
+
+                        html += '<div class="mubk-notice-scroll">';
+                        if (rawImg) {
+                            html += '  <img class="mubk-notice-banner" id="mubkNoticeBannerImg" src="' + mubkEscapeHtml(rawImg) + '" alt="" />';
+                        }
+                        html += '  <div class="mubk-notice-box">';
+                        if (rawTitle && rawTitle !== 'নোটিফিকেশন') {
+                            html += '    <div class="mubk-notice-box-title">' + mubkEscapeHtml(rawTitle) + '</div>';
+                        }
+                        html += '    <p class="mubk-notice-box-body">' + (rawBody ? mubkLinkify(rawBody) : mubkEscapeHtml(rawTitle)) + '</p>';
+                        html += '  </div>';
+                        if (notices.length > 1) {
+                            html += '  <div class="mubk-notice-pager">';
+                            html += '    <button type="button" id="mubkNoticePrev"' + (currentIndex === 0 ? ' disabled' : '') + '>পূর্ববর্তী</button>';
+                            html += '    <span>' + (currentIndex + 1) + ' / ' + notices.length + '</span>';
+                            html += '    <button type="button" id="mubkNoticeNext"' + (currentIndex >= notices.length - 1 ? ' disabled' : '') + '>পরবর্তী</button>';
+                            html += '  </div>';
+                        }
+                        html += '</div>';
+
+                        html += '<div class="mubk-notice-footer">';
+                        html += '  <button type="button" class="mubk-notice-ok" id="mubkNoticeOkBtn"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg><span>বুঝেছি</span></button>';
+                        html += '</div>';
+
+                        card.innerHTML = html;
+
+                        var bannerEl = card.querySelector('#mubkNoticeBannerImg');
+                        if (bannerEl) {
+                            bannerEl.addEventListener('error', function() { bannerEl.style.display = 'none'; });
+                        }
+                        var closeBtn = card.querySelector('#mubkNoticeCloseBtn');
+                        if (closeBtn) closeBtn.addEventListener('click', closeSheet);
+                        var okBtn = card.querySelector('#mubkNoticeOkBtn');
+                        if (okBtn) okBtn.addEventListener('click', closeSheet);
+                        var prevBtn = card.querySelector('#mubkNoticePrev');
+                        if (prevBtn) prevBtn.addEventListener('click', function() {
+                            if (currentIndex > 0) { currentIndex--; renderNotice(); }
+                        });
+                        var nextBtn = card.querySelector('#mubkNoticeNext');
+                        if (nextBtn) nextBtn.addEventListener('click', function() {
+                            if (currentIndex < notices.length - 1) { currentIndex++; renderNotice(); }
+                        });
+                    }
+
+                    renderNotice();
+                    overlay.appendChild(card);
+                    overlay.addEventListener('click', function(ev) {
+                        if (ev.target === overlay) closeSheet();
+                    });
+                    document.body.appendChild(overlay);
+                }
+
+                // Trigger popup EVERY time user logs into the app (resets on logout / login / cold launch)
                 if (!window.__MUBK_AUTO_NOTIF_CHECKED__) {
                     window.__MUBK_AUTO_NOTIF_CHECKED__ = true;
                     var tryShowLoginNotice = function(attemptsLeft) {
@@ -824,48 +1049,69 @@ fun injectWebViewCompatibilityFixes(
                                 }
                                 return;
                             }
-                            if (document.querySelector('.modal-backdrop.open, .notif-sheet-backdrop.open, .services-hub-backdrop.open')) return;
+                            if (document.querySelector('.modal-backdrop.open, .notif-sheet-backdrop.open, .services-hub-backdrop.open, #mubkLoginNoticeOverlay')) return;
                             if (typeof adminNoticesList === 'undefined' || !Array.isArray(adminNoticesList) || adminNoticesList.length === 0) return;
-                            if (typeof openNotifModal !== 'function') return;
 
-                            var readIds = (typeof getReadNoticeIds === 'function') ? getReadNoticeIds() : [];
-                            var targetNotice = null;
-                            for (var idx = 0; idx < adminNoticesList.length; idx++) {
-                                var item = adminNoticesList[idx];
-                                if (item && readIds.indexOf(String(item.id)) === -1) {
-                                    targetNotice = item;
-                                    break;
-                                }
-                            }
-                            if (!targetNotice) {
-                                targetNotice = adminNoticesList[0];
-                            }
+                            // Prioritize real admin/login notices ahead of personal transaction alerts
+                            var loginNotices = adminNoticesList.filter(function(n) {
+                                var t = String((n && n.title) || '').toLowerCase();
+                                return t.indexOf('add money') === -1 && t.indexOf('রিচার্জ সফল') === -1;
+                            });
+                            var ordered = loginNotices.length > 0 ? loginNotices : adminNoticesList;
 
-                            if (targetNotice) {
-                                if (typeof sessionStorage !== 'undefined') {
-                                    sessionStorage.setItem('mubk_login_notice_shown', '1');
-                                }
-                                openNotifModal();
-                                if (typeof openNoticeDetail === 'function' && targetNotice.id !== undefined) {
-                                    setTimeout(function() {
-                                        try { openNoticeDetail(targetNotice.id); } catch (e) {}
-                                    }, 120);
-                                }
+                            if (typeof sessionStorage !== 'undefined') {
+                                sessionStorage.setItem('mubk_login_notice_shown', '1');
                             }
+                            mubkOpenLoginNoticeSheet(ordered);
                         } catch (err) {}
                     };
                     setTimeout(function() { tryShowLoginNotice(12); }, 650);
+                }
+
+                // Ensure #servicesHubModal & #adminNotifModal always sit cleanly below header with opaque white sheet
+                function enforceBottomSheetLayout(bd) {
+                    if (!bd) return;
+                    var offsetPx = syncHeaderOffsetVar();
+                    if (bd.classList.contains('open')) {
+                        bd.style.setProperty('display', 'flex', 'important');
+                        bd.style.setProperty('align-items', 'flex-end', 'important');
+                        bd.style.setProperty('justify-content', 'center', 'important');
+                        bd.style.setProperty('position', 'fixed', 'important');
+                        bd.style.setProperty('top', offsetPx + 'px', 'important');
+                        bd.style.setProperty('inset', offsetPx + 'px 0 0 0', 'important');
+                        bd.style.setProperty('background', 'rgba(15, 23, 42, 0.58)', 'important');
+                        bd.style.setProperty('z-index', '2147483150', 'important');
+                        var sheet = bd.querySelector('.services-hub-card, .notif-sheet-card') || bd.firstElementChild;
+                        if (sheet && sheet.style) {
+                            sheet.style.setProperty('display', 'flex', 'important');
+                            sheet.style.setProperty('flex-direction', 'column', 'important');
+                            sheet.style.setProperty('width', '100%', 'important');
+                            sheet.style.setProperty('max-width', '520px', 'important');
+                            sheet.style.setProperty('max-height', 'calc(100% - 12px)', 'important');
+                            sheet.style.setProperty('background', '#ffffff', 'important');
+                            sheet.style.setProperty('border-radius', '26px 26px 0 0', 'important');
+                            sheet.style.setProperty('overflow', 'hidden', 'important');
+                            sheet.style.setProperty('opacity', '1', 'important');
+                            sheet.style.setProperty('visibility', 'visible', 'important');
+                        }
+                    } else {
+                        bd.style.setProperty('display', 'none', 'important');
+                    }
                 }
 
                 if (!window.__MUBK_MODAL_OBSERVER__ && typeof MutationObserver !== 'undefined') {
                     window.__MUBK_MODAL_OBSERVER__ = new MutationObserver(function(mutations) {
                         mutations.forEach(function(m) {
                             var t = m.target;
-                            if (!t || !t.classList || !t.classList.contains('modal-backdrop')) return;
-                            if (t.classList.contains('open')) {
-                                enforceOpenModalLayout(t);
-                            } else {
-                                t.style.removeProperty('display');
+                            if (!t || !t.classList) return;
+                            if (t.classList.contains('modal-backdrop')) {
+                                if (t.classList.contains('open')) {
+                                    enforceOpenModalLayout(t);
+                                } else {
+                                    t.style.removeProperty('display');
+                                }
+                            } else if (t.classList.contains('services-hub-backdrop') || t.classList.contains('notif-sheet-backdrop') || t.id === 'servicesHubModal' || t.id === 'adminNotifModal') {
+                                enforceBottomSheetLayout(t);
                             }
                         });
                     });
@@ -881,6 +1127,13 @@ fun injectWebViewCompatibilityFixes(
                         } else {
                             bd.style.removeProperty('display');
                         }
+                    });
+                    document.querySelectorAll('.services-hub-backdrop, #servicesHubModal, .notif-sheet-backdrop, #adminNotifModal').forEach(function(bd) {
+                        if (!bd.__mubkObserved) {
+                            bd.__mubkObserved = true;
+                            window.__MUBK_MODAL_OBSERVER__.observe(bd, { attributes: true, attributeFilter: ['class'] });
+                        }
+                        enforceBottomSheetLayout(bd);
                     });
                 }
 
