@@ -314,6 +314,8 @@ fun injectWebViewCompatibilityFixes(webView: WebView, jsBridge: MubkJsBridge) {
                             'transition: transform 0.12s ease !important;' +
                         '}' +
                         '.balance-btn:active { transform: scale(0.95) !important; }' +
+                        /* Hide server-side top loading bar everywhere */
+                        '#appLoadingBar { display: none !important; opacity: 0 !important; height: 0 !important; width: 0 !important; pointer-events: none !important; }' +
                         /* Native Material 3-inspired floating bottom navigation bar */
                         '.user-bottom-nav {' +
                             'background: #ffffff !important;' +
@@ -324,6 +326,17 @@ fun injectWebViewCompatibilityFixes(webView: WebView, jsBridge: MubkJsBridge) {
                         '}' +
                         '.user-bottom-nav a, .user-bottom-nav button.nav-btn-item {' +
                             'transition: transform 0.12s ease, color 0.15s ease !important;' +
+                            'overflow: visible !important;' +
+                            'padding: 4px 2px !important;' +
+                        '}' +
+                        '.user-bottom-nav a span, .user-bottom-nav button.nav-btn-item span {' +
+                            'font-size: 10.5px !important;' +
+                            'line-height: 1.42 !important;' +
+                            'font-weight: 600 !important;' +
+                            'white-space: nowrap !important;' +
+                            'overflow: visible !important;' +
+                            'display: block !important;' +
+                            'margin-top: 2px !important;' +
                         '}' +
                         '.user-bottom-nav a:active, .user-bottom-nav button.nav-btn-item:active { transform: scale(0.92) !important; }' +
                         '.user-bottom-nav a.active i, .user-bottom-nav button.nav-btn-item.active i {' +
@@ -332,50 +345,93 @@ fun injectWebViewCompatibilityFixes(webView: WebView, jsBridge: MubkJsBridge) {
                             'padding: 5px 14px !important;' +
                             'border-radius: 999px !important;' +
                         '}' +
-                        /* Zero-blur crisp modals so Android WebView never clips them */
-                        '.modal-backdrop, .notif-sheet-backdrop, .services-hub-backdrop, .pin-gate-overlay {' +
+                        /* Bulletproof zero-blur modals (block-scroll backdrop prevents Android WebView 58px collapse) */
+                        '.notif-sheet-backdrop, .services-hub-backdrop, .pin-gate-overlay {' +
                             'backdrop-filter: none !important;' +
                             '-webkit-backdrop-filter: none !important;' +
                             'background: rgba(15, 23, 42, 0.58) !important;' +
                         '}' +
-                        '.modal-card, .modal-sheet, .notif-sheet, .services-hub-card {' +
+                        '.modal-backdrop {' +
+                            'position: fixed !important;' +
+                            'top: 0 !important;' +
+                            'left: 0 !important;' +
+                            'right: 0 !important;' +
+                            'bottom: 0 !important;' +
+                            'width: 100% !important;' +
+                            'height: 100% !important;' +
+                            'z-index: 2147483000 !important;' +
+                            'backdrop-filter: none !important;' +
+                            '-webkit-backdrop-filter: none !important;' +
+                            'background: rgba(15, 23, 42, 0.62) !important;' +
+                            'overflow-y: auto !important;' +
+                            '-webkit-overflow-scrolling: touch !important;' +
+                            'padding: 12vh 16px 36px !important;' +
+                            'box-sizing: border-box !important;' +
+                        '}' +
+                        '.modal-backdrop.open {' +
+                            'display: block !important;' +
+                            'visibility: visible !important;' +
+                            'opacity: 1 !important;' +
+                            'pointer-events: auto !important;' +
+                        '}' +
+                        '.modal-backdrop .modal-card, .modal-card, .modal-sheet, .notif-sheet, .services-hub-card {' +
+                            'display: block !important;' +
+                            'position: relative !important;' +
+                            'width: 100% !important;' +
+                            'max-width: 420px !important;' +
+                            'min-width: 0 !important;' +
+                            'height: auto !important;' +
+                            'max-height: none !important;' +
+                            'overflow: visible !important;' +
+                            'margin: 0 auto 24px !important;' +
+                            'padding: 24px 20px 22px !important;' +
+                            'box-sizing: border-box !important;' +
+                            'flex: none !important;' +
                             'animation: none !important;' +
                             'transform: none !important;' +
-                            'height: auto !important;' +
-                            'max-height: 85vh !important;' +
-                            'max-height: 85dvh !important;' +
+                            'opacity: 1 !important;' +
+                            'visibility: visible !important;' +
+                            'background-color: #ffffff !important;' +
+                            'color: #0f172a !important;' +
+                            'border-radius: 22px !important;' +
+                            'box-shadow: 0 22px 52px -12px rgba(15, 23, 42, 0.36) !important;' +
+                        '}' +
+                        '.notif-sheet-card, .services-hub-card {' +
+                            'animation: none !important;' +
+                            'transform: none !important;' +
+                            'max-height: 84vh !important;' +
                             'background-color: #ffffff !important;' +
                             'color: #0f172a !important;' +
                         '}' +
-                        '.modal-backdrop.open {' +
-                            'display: flex !important;' +
-                            'align-items: center !important;' +
-                            'justify-content: center !important;' +
-                            'padding: 20px !important;' +
-                        '}' +
-                        '.modal-title { color: #0f172a !important; }' +
+                        '.modal-title { color: #0f172a !important; display: flex !important; align-items: center !important; margin: 0 44px 16px 0 !important; }' +
                         /* Crisp Balance Check Modal matching user reference */
                         '#balanceModal .modal-card {' +
                             'width: 100% !important;' +
-                            'max-width: 360px !important;' +
-                            'border-radius: 18px !important;' +
+                            'max-width: 380px !important;' +
+                            'min-height: 220px !important;' +
+                            'height: auto !important;' +
+                            'max-height: none !important;' +
+                            'overflow: visible !important;' +
+                            'border-radius: 20px !important;' +
                             'padding: 26px 22px 24px !important;' +
                             'border: 2px solid #bfdbfe !important;' +
                             'box-shadow: 0 22px 48px -12px rgba(15, 23, 42, 0.34) !important;' +
                             'position: relative !important;' +
                         '}' +
+                        '#balanceModal .modal-card::before { display: none !important; content: none !important; }' +
                         '#balanceModal .modal-title {' +
                             'color: #1d4ed8 !important;' +
                             'font-size: 18px !important;' +
                             'font-weight: 800 !important;' +
                             'letter-spacing: -0.02em !important;' +
-                            'margin: 0 40px 20px 0 !important;' +
+                            'margin: 0 44px 20px 0 !important;' +
                             'text-align: left !important;' +
+                            'display: block !important;' +
                         '}' +
                         '#balanceModal .modal-close {' +
                             'position: absolute !important;' +
-                            'top: 12px !important;' +
-                            'right: 12px !important;' +
+                            'top: 14px !important;' +
+                            'right: 14px !important;' +
                             'width: 40px !important;' +
                             'height: 40px !important;' +
                             'border-radius: 50% !important;' +
@@ -401,29 +457,34 @@ fun injectWebViewCompatibilityFixes(webView: WebView, jsBridge: MubkJsBridge) {
                             'display: inline-flex !important;' +
                             'align-items: center !important;' +
                             'gap: 7px !important;' +
-                            'font-size: 14px !important;' +
+                            'font-size: 14.5px !important;' +
                             'font-weight: 700 !important;' +
                             'color: #1e293b !important;' +
                             'background: transparent !important;' +
                             'border: 0 !important;' +
-                            'padding: 6px 4px !important;' +
+                            'padding: 8px 4px !important;' +
+                            'min-height: 40px !important;' +
                         '}' +
                         '#balanceModal .radio-opt input[type="radio"] {' +
                             'width: 20px !important;' +
                             'height: 20px !important;' +
+                            'min-width: 20px !important;' +
+                            'min-height: 20px !important;' +
                             'accent-color: #e11d48 !important;' +
                             'margin: 0 !important;' +
                         '}' +
                         '#balanceModal .result-box {' +
-                            'margin-bottom: 14px !important;' +
+                            'margin: 0 0 16px !important;' +
                             'border-radius: 12px !important;' +
                             'font-weight: 700 !important;' +
                         '}' +
                         '#balanceModal .btn-primary {' +
                             'width: 100% !important;' +
                             'height: 48px !important;' +
+                            'min-height: 48px !important;' +
+                            'margin: 0 !important;' +
                             'border: 0 !important;' +
-                            'border-radius: 10px !important;' +
+                            'border-radius: 12px !important;' +
                             'background: linear-gradient(135deg, #1d4ed8 0%, #0047ab 100%) !important;' +
                             'color: #ffffff !important;' +
                             'font-size: 15px !important;' +
@@ -431,10 +492,85 @@ fun injectWebViewCompatibilityFixes(webView: WebView, jsBridge: MubkJsBridge) {
                             'letter-spacing: 0.04em !important;' +
                             'text-transform: uppercase !important;' +
                             'box-shadow: 0 8px 18px -6px rgba(29, 78, 216, 0.5) !important;' +
+                            'display: flex !important;' +
+                            'align-items: center !important;' +
+                            'justify-content: center !important;' +
                         '}' +
-                        '#balanceModal .btn-primary:active { transform: scale(0.97) !important; }';
+                        '#balanceModal .btn-primary:active { transform: scale(0.97) !important; }' +
+                        '#addMoneyModal .modal-card { min-height: 360px !important; }' +
+                        '#levelsModal .modal-card { min-height: 300px !important; }';
                     head.appendChild(style);
                 }
+
+                // Inline style safety net whenever any modal opens (prevents WebView flex collapse)
+                function enforceOpenModalLayout(bd) {
+                    if (!bd) return;
+                    bd.style.setProperty('display', 'block', 'important');
+                    bd.style.setProperty('position', 'fixed', 'important');
+                    bd.style.setProperty('top', '0', 'important');
+                    bd.style.setProperty('left', '0', 'important');
+                    bd.style.setProperty('right', '0', 'important');
+                    bd.style.setProperty('bottom', '0', 'important');
+                    bd.style.setProperty('width', '100%', 'important');
+                    bd.style.setProperty('height', '100%', 'important');
+                    bd.style.setProperty('overflow-y', 'auto', 'important');
+                    bd.style.setProperty('padding', '12vh 16px 36px', 'important');
+                    bd.style.setProperty('backdrop-filter', 'none', 'important');
+                    bd.style.setProperty('-webkit-backdrop-filter', 'none', 'important');
+                    var card = bd.querySelector('.modal-card');
+                    if (card) {
+                        card.style.setProperty('display', 'block', 'important');
+                        card.style.setProperty('position', 'relative', 'important');
+                        card.style.setProperty('width', '100%', 'important');
+                        card.style.setProperty('height', 'auto', 'important');
+                        card.style.setProperty('max-height', 'none', 'important');
+                        card.style.setProperty('overflow', 'visible', 'important');
+                        card.style.setProperty('flex', 'none', 'important');
+                        card.style.setProperty('transform', 'none', 'important');
+                        card.style.setProperty('margin', '0 auto 24px', 'important');
+                    }
+                }
+
+                if (!window.__MUBK_MODAL_OBSERVER__ && typeof MutationObserver !== 'undefined') {
+                    window.__MUBK_MODAL_OBSERVER__ = new MutationObserver(function(mutations) {
+                        mutations.forEach(function(m) {
+                            var t = m.target;
+                            if (!t || !t.classList || !t.classList.contains('modal-backdrop')) return;
+                            if (t.classList.contains('open')) {
+                                enforceOpenModalLayout(t);
+                            } else {
+                                t.style.removeProperty('display');
+                            }
+                        });
+                    });
+                }
+                if (window.__MUBK_MODAL_OBSERVER__) {
+                    document.querySelectorAll('.modal-backdrop').forEach(function(bd) {
+                        if (!bd.__mubkObserved) {
+                            bd.__mubkObserved = true;
+                            window.__MUBK_MODAL_OBSERVER__.observe(bd, { attributes: true, attributeFilter: ['class'] });
+                        }
+                        if (bd.classList.contains('open')) {
+                            enforceOpenModalLayout(bd);
+                        } else {
+                            bd.style.removeProperty('display');
+                        }
+                    });
+                }
+
+                // Hide broken banner images gracefully (prevents "Banner 2" broken text)
+                document.querySelectorAll('.promo-slide img').forEach(function(img) {
+                    if (img.complete && img.naturalWidth === 0) {
+                        var slide = img.closest('.promo-slide');
+                        if (slide) slide.style.display = 'none';
+                    } else if (!img.__mubkErrBound) {
+                        img.__mubkErrBound = true;
+                        img.addEventListener('error', function() {
+                            var slide = img.closest('.promo-slide');
+                            if (slide) slide.style.display = 'none';
+                        });
+                    }
+                });
 
                 // Native subtle haptic tap feedback on dashboard icons, nav items & primary actions
                 if (!window.__MUBK_HAPTICS_BOUND__) {
