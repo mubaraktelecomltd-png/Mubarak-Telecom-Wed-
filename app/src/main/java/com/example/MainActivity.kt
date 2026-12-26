@@ -464,18 +464,6 @@ private fun MubarakTelecomApp(
                         viewModel.clearPageError()
                         webView.reload()
                     },
-                    onOpenInBrowserClick = { url ->
-                        val safeUri = runCatching { Uri.parse(url) }.getOrNull()
-                        if (safeUri != null && PortalConfig.isSafeExternalUrl(url)) {
-                            openExternalUri(context, safeUri) {
-                                coroutineScope.launch {
-                                    snackbarHostState.showSnackbar(
-                                        context.getString(R.string.msg_external_app_missing)
-                                    )
-                                }
-                            }
-                        }
-                    },
                 )
 
                 AnimatedVisibility(

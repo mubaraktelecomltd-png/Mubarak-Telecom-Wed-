@@ -48,7 +48,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -56,8 +55,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -986,6 +985,7 @@ fun createConfiguredWebView(
     webView.settings.apply {
         javaScriptEnabled = true
         javaScriptCanOpenWindowsAutomatically = true
+        setSupportMultipleWindows(true)
         domStorageEnabled = true
         databaseEnabled = true
         allowFileAccess = false
@@ -1025,6 +1025,36 @@ fun createConfiguredWebView(
             onProgressChanged(newProgress)
         }
 
+        override fun onCreateWindow(
+            view: WebView?,
+            isDialog: Boolean,
+            isUserGesture: Boolean,
+            resultMsg: android.os.Message?,
+        ): Boolean {
+            val hostWebView = view ?: return false
+            val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+            // Route payment gateway window.open() / target="_blank" popups inside the SAME in-app WebView
+            val tempWebView = WebView(hostWebView.context)
+            tempWebView.webViewClient = object : WebViewClient() {
+                override fun shouldOverrideUrlLoading(
+                    popupView: WebView?,
+                    request: WebResourceRequest?,
+                ): Boolean {
+                    val popupUrl = request?.url?.toString() ?: return true
+                    if (PortalConfig.isAllowedInAppPaymentUrl(popupUrl)) {
+                        hostWebView.loadUrl(popupUrl)
+                    } else if (PortalConfig.isSafeExternalUrl(popupUrl)) {
+                        onOpenExternalLink(request.url)
+                    }
+                    runCatching { popupView?.destroy() }
+                    return true
+                }
+            }
+            transport.webView = tempWebView
+            resultMsg.sendToTarget()
+            return true
+        }
+
         override fun onShowFileChooser(
             webView: WebView?,
             filePathCallback: ValueCallback<Array<Uri>>?,
@@ -1044,10 +1074,11 @@ fun createConfiguredWebView(
             val uri = request?.url ?: return true
             val urlString = uri.toString()
 
-            if (PortalConfig.isTrustedPortalUrl(urlString)) {
+            // Keep BOTH portal pages AND HTTPS payment gateway checkouts 100% inside the app
+            if (PortalConfig.isAllowedInAppPaymentUrl(urlString)) {
                 if (PortalConfig.isPaymentGatewayUrl(urlString)) {
+                    jsBridge.isAllowedOrigin = false
                     hideSoftKeyboard(view)
-                    view?.scrollTo(0, 0)
                 }
                 return false
             }
@@ -1143,14 +1174,18 @@ fun PortalScreen(
     uiState: PortalUiState,
     webView: WebView,
     onReloadClick: () -> Unit,
-    onOpenInBrowserClick: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val isPaymentPage = PortalConfig.isPaymentGatewayUrl(uiState.currentPageUrl)
 
+    // Ensure WebView re-computes viewport height cleanly whenever the payment bar shows/hides
+    LaunchedEffect(isPaymentPage, webView) {
+        webView.post { webView.requestLayout() }
+    }
+
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Minimal native bar ONLY on payment gateway pages (zero extra bars on dashboard/login)
+            // Minimal in-app payment bar (keeps the entire payment checkout inside the app)
             AnimatedVisibility(visible = isPaymentPage) {
                 Surface(
                     color = ComposeColor.White,
@@ -1200,23 +1235,14 @@ fun PortalScreen(
                             )
                         }
 
-                        TextButton(
-                            onClick = { onOpenInBrowserClick(uiState.currentPageUrl) },
-                            modifier = Modifier.testTag("payment_open_browser_button"),
+                        IconButton(
+                            onClick = { webView.reload() },
+                            modifier = Modifier.testTag("payment_reload_button"),
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.OpenInBrowser,
-                                contentDescription = stringResource(R.string.cd_payment_open_browser),
+                                imageVector = Icons.Filled.Refresh,
+                                contentDescription = stringResource(R.string.cd_reload),
                                 tint = ComposeColor(0xFF0047AB),
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                text = stringResource(R.string.payment_open_browser),
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                color = ComposeColor(0xFF0047AB),
                             )
                         }
                     }

@@ -83,8 +83,9 @@ object PortalConfig {
 
         val paymentHostTokens = listOf(
             "pay.", "mpay.", "payment.", "checkout.", "pgw.",
-            "bkash", "nagad", "rocket", "upay",
-            "uddoktapay", "piprapay", "shurjopay", "sslcommerz", "aamarpay", "zinipay",
+            "bka.sh", "bkash", "mynagad", "nagad", "rocket", "upay",
+            "dutchbanglabank", "uddoktapay", "piprapay", "shurjopay", "shurjopayment",
+            "sslcommerz", "aamarpay", "zinipay", "paystation", "portwallet", "eps.com.bd",
         )
         if (paymentHostTokens.any { host.contains(it) }) return true
 
@@ -98,6 +99,18 @@ object PortalConfig {
         if (paymentPathTokens.any { path.contains(it) } || path == "/pay") return true
 
         return query.contains("paymentid=") || query.contains("invoice_id=") || query.contains("checkout")
+    }
+
+    /**
+     * Allows HTTPS payment gateway checkouts to stay 100% inside the in-app WebView
+     * while keeping window.MubkApp strictly disabled on them.
+     */
+    fun isAllowedInAppPaymentUrl(rawUrl: String?): Boolean {
+        if (rawUrl.isNullOrBlank()) return false
+        val uri = runCatching { Uri.parse(rawUrl.trim()) }.getOrNull() ?: return false
+        val scheme = uri.scheme?.lowercase(Locale.US) ?: return false
+        if (scheme != "https") return false
+        return isTrustedPortalUrl(rawUrl) || isPaymentGatewayUrl(rawUrl)
     }
 
     /**
