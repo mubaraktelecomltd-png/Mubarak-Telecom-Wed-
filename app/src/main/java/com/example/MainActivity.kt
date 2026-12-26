@@ -106,18 +106,44 @@ class MainActivity : FragmentActivity() {
 
         setContent {
             MubkPortalTheme {
+                val appUiState by viewModel.uiState.collectAsStateWithLifecycle()
                 var showSplash by remember { mutableStateOf(true) }
+                var minSplashElapsed by remember { mutableStateOf(false) }
                 var splashRefreshCount by remember { mutableStateOf(0) }
 
                 LaunchedEffect(showSplash) {
                     val controller = WindowCompat.getInsetsController(window, window.decorView)
-                    controller.isAppearanceLightStatusBars = true
-                    controller.isAppearanceLightNavigationBars = true
+                    controller.isAppearanceLightStatusBars = !showSplash
+                    controller.isAppearanceLightNavigationBars = !showSplash
+                }
+
+                // Minimum graceful display for the orbital loader + safety max cap
+                LaunchedEffect(Unit) {
+                    delay(2100L)
+                    minSplashElapsed = true
+                    delay(3100L)
+                    showSplash = false
+                }
+
+                // Dismiss smoothly once portal finishes loading after the minimum window
+                LaunchedEffect(
+                    minSplashElapsed,
+                    appUiState.isLoadingPage,
+                    appUiState.pageProgress,
+                    appUiState.hasLoadError,
+                ) {
+                    val portalReady = (!appUiState.isLoadingPage && appUiState.pageProgress >= 100) ||
+                        appUiState.hasLoadError
+                    if (minSplashElapsed && portalReady) {
+                        showSplash = false
+                    }
                 }
 
                 LaunchedEffect(splashRefreshCount) {
-                    delay(if (splashRefreshCount == 0) 5500L else 850L)
-                    showSplash = false
+                    if (splashRefreshCount > 0) {
+                        delay(750L)
+                        showSplash = false
+                    }
                 }
 
                 Box(modifier = Modifier.fillMaxSize()) {
@@ -129,10 +155,10 @@ class MainActivity : FragmentActivity() {
                     )
                     AnimatedVisibility(
                         visible = showSplash,
-                        exit = fadeOut(animationSpec = tween(durationMillis = 420)) +
+                        exit = fadeOut(animationSpec = tween(durationMillis = 380)) +
                             scaleOut(
-                                targetScale = 1.045f,
-                                animationSpec = tween(durationMillis = 420),
+                                targetScale = 1.03f,
+                                animationSpec = tween(durationMillis = 380),
                             ),
                     ) {
                         SplashScreen(
