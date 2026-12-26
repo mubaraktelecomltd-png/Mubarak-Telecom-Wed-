@@ -430,6 +430,25 @@ fun injectWebViewCompatibilityFixes(
                             '-webkit-backdrop-filter: none !important;' +
                             'background: rgba(15, 23, 42, 0.58) !important;' +
                         '}' +
+                        '.notif-sheet-backdrop, #adminNotifModal, .services-hub-backdrop, #servicesHubModal {' +
+                            'position: fixed !important;' +
+                            'top: var(--mubk-header-offset, 68px) !important;' +
+                            'left: 0 !important;' +
+                            'right: 0 !important;' +
+                            'bottom: 0 !important;' +
+                            'inset: var(--mubk-header-offset, 68px) 0 0 0 !important;' +
+                            'width: 100% !important;' +
+                            'height: auto !important;' +
+                            'z-index: 2147483000 !important;' +
+                        '}' +
+                        '.notif-sheet-backdrop.open, #adminNotifModal.open, .services-hub-backdrop.open, #servicesHubModal.open {' +
+                            'display: flex !important;' +
+                            'align-items: flex-end !important;' +
+                            'justify-content: center !important;' +
+                            'visibility: visible !important;' +
+                            'opacity: 1 !important;' +
+                            'pointer-events: auto !important;' +
+                        '}' +
                         '.modal-backdrop, #balanceModal.modal-backdrop, #addMoneyModal.modal-backdrop, #levelsModal.modal-backdrop {' +
                             'position: fixed !important;' +
                             'top: var(--mubk-header-offset, 68px) !important;' +
@@ -455,7 +474,7 @@ fun injectWebViewCompatibilityFixes(
                             'opacity: 1 !important;' +
                             'pointer-events: auto !important;' +
                         '}' +
-                        '.modal-backdrop .modal-card, .modal-card, .modal-sheet, .notif-sheet, .services-hub-card {' +
+                        '.modal-backdrop .modal-card, .modal-card, .modal-sheet {' +
                             'display: block !important;' +
                             'position: relative !important;' +
                             'width: 100% !important;' +
@@ -478,12 +497,22 @@ fun injectWebViewCompatibilityFixes(
                             'box-shadow: 0 22px 52px -12px rgba(15, 23, 42, 0.36) !important;' +
                         '}' +
                         '.notif-sheet-card, .services-hub-card {' +
+                            'display: flex !important;' +
+                            'flex-direction: column !important;' +
+                            'width: 100% !important;' +
+                            'max-width: 500px !important;' +
+                            'max-height: calc(100% - 14px) !important;' +
+                            'overflow: hidden !important;' +
                             'animation: none !important;' +
                             'transform: none !important;' +
-                            'max-height: 84vh !important;' +
+                            'opacity: 1 !important;' +
+                            'visibility: visible !important;' +
                             'background-color: #ffffff !important;' +
                             'color: #0f172a !important;' +
+                            'border-radius: 24px 24px 0 0 !important;' +
+                            'box-shadow: 0 -10px 36px rgba(6, 20, 46, 0.28) !important;' +
                         '}' +
+                        '.notif-list-scroll { overflow-y: auto !important; -webkit-overflow-scrolling: touch !important; flex: 1 1 auto !important; }' +
                         '.modal-title { color: #0f172a !important; display: flex !important; align-items: center !important; margin: 0 44px 16px 0 !important; }' +
                         /* Crisp Balance Check Modal matching user reference */
                         '#balanceModal .modal-card {' +
@@ -638,10 +667,36 @@ fun injectWebViewCompatibilityFixes(
                     window.__MUBK_RESIZE_BOUND__ = true;
                     window.addEventListener('resize', function() {
                         var px = syncHeaderOffsetVar();
-                        document.querySelectorAll('.modal-backdrop.open').forEach(function(bd) {
+                        document.querySelectorAll('.modal-backdrop.open, .notif-sheet-backdrop.open, .services-hub-backdrop.open').forEach(function(bd) {
                             bd.style.setProperty('top', px + 'px', 'important');
+                            bd.style.setProperty('inset', px + 'px 0 0 0', 'important');
                         });
                     }, { passive: true });
+                }
+
+                // Auto-display unread admin login notice ONCE per login session
+                if (!window.__MUBK_AUTO_NOTIF_CHECKED__) {
+                    window.__MUBK_AUTO_NOTIF_CHECKED__ = true;
+                    setTimeout(function() {
+                        try {
+                            if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('mubk_login_notice_shown') === '1') {
+                                return;
+                            }
+                            if (document.body && document.body.classList.contains('pin-locked')) return;
+                            if (document.querySelector('.modal-backdrop.open, .notif-sheet-backdrop.open, .services-hub-backdrop.open')) return;
+                            if (typeof adminNoticesList === 'undefined' || !Array.isArray(adminNoticesList) || adminNoticesList.length === 0) return;
+                            var readIds = (typeof getReadNoticeIds === 'function') ? getReadNoticeIds() : [];
+                            var hasUnread = adminNoticesList.some(function(n) {
+                                return readIds.indexOf(String(n.id)) === -1;
+                            });
+                            if (hasUnread && typeof openNotifModal === 'function') {
+                                if (typeof sessionStorage !== 'undefined') {
+                                    sessionStorage.setItem('mubk_login_notice_shown', '1');
+                                }
+                                openNotifModal();
+                            }
+                        } catch (err) {}
+                    }, 700);
                 }
 
                 if (!window.__MUBK_MODAL_OBSERVER__ && typeof MutationObserver !== 'undefined') {
