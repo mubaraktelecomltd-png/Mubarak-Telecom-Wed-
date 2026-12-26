@@ -2,6 +2,7 @@ package com.example.ui.screens
 
 import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Color
@@ -10,6 +11,7 @@ import android.os.Build
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.View
+import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
@@ -165,8 +167,56 @@ class MubkJsBridge(
     }
 }
 
-fun injectWebViewCompatibilityFixes(webView: WebView, jsBridge: MubkJsBridge) {
-    if (!jsBridge.isAllowedOrigin) return
+private fun hideSoftKeyboard(view: View?) {
+    if (view == null) return
+    runCatching {
+        val imm = view.context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(view.windowToken, 0)
+        view.clearFocus()
+    }
+}
+
+fun injectWebViewCompatibilityFixes(
+    webView: WebView,
+    jsBridge: MubkJsBridge,
+    currentUrl: String? = null,
+) {
+    val targetUrl = currentUrl ?: webView.url
+    val allowDashboardOverrides = jsBridge.isAllowedOrigin &&
+        PortalConfig.isDashboardUiInjectionAllowed(targetUrl)
+
+    if (!allowDashboardOverrides) {
+        // On payment gateways, checkout pages, and external subdomains:
+        // remove any leftover dashboard CSS and reset scroll cleanly so the page renders 100% natively.
+        val cleanupScript = """
+            (function() {
+                try {
+                    var oldStyle = document.getElementById('mubk-webview-compat-style');
+                    if (oldStyle && oldStyle.parentNode) oldStyle.parentNode.removeChild(oldStyle);
+                    if (document.activeElement && document.activeElement.blur && !document.__mubkUserInteracted) {
+                        var tag = (document.activeElement.tagName || '').toLowerCase();
+                        if (tag === 'input' || tag === 'textarea' || tag === 'select') {
+                            document.activeElement.blur();
+                        }
+                    }
+                    if (!document.__mubkUserInteracted) {
+                        window.scrollTo(0, 0);
+                        if (document.documentElement) document.documentElement.scrollTop = 0;
+                        if (document.body) document.body.scrollTop = 0;
+                    }
+                    if (!document.__mubkTouchBound) {
+                        document.__mubkTouchBound = true;
+                        document.addEventListener('pointerdown', function() { document.__mubkUserInteracted = true; }, { passive: true, once: true });
+                    }
+                } catch (e) {}
+            })();
+        """.trimIndent()
+        webView.post {
+            runCatching { webView.evaluateJavascript(cleanupScript, null) }
+        }
+        return
+    }
+
     val script = """
         (function() {
             try {
@@ -180,7 +230,7 @@ fun injectWebViewCompatibilityFixes(webView: WebView, jsBridge: MubkJsBridge) {
                     head.appendChild(meta);
                 }
 
-                // Lock viewport cleanly so it feels 100% like a native Android app (no accidental zoom)
+                // Lock viewport cleanly on dashboard pages only (never on payment gateways)
                 var vp = document.querySelector('meta[name="viewport"]');
                 if (vp) {
                     var vc = vp.getAttribute('content') || '';
@@ -371,30 +421,40 @@ fun injectWebViewCompatibilityFixes(webView: WebView, jsBridge: MubkJsBridge) {
                             'padding: 5px 14px !important;' +
                             'border-radius: 999px !important;' +
                         '}' +
-                        /* Bulletproof zero-blur modals (block-scroll backdrop prevents Android WebView 58px collapse) */
+                        /* Keep sticky app header anchored cleanly ABOVE modals so nothing climbs over it */
+                        '#persistentAppHeader, .app-header {' +
+                            'position: fixed !important;' +
+                            'top: 0 !important;' +
+                            'left: 0 !important;' +
+                            'right: 0 !important;' +
+                            'z-index: 2147483500 !important;' +
+                        '}' +
+                        /* Bulletproof zero-blur modals positioned cleanly BELOW the app header */
                         '.notif-sheet-backdrop, .services-hub-backdrop, .pin-gate-overlay {' +
                             'backdrop-filter: none !important;' +
                             '-webkit-backdrop-filter: none !important;' +
                             'background: rgba(15, 23, 42, 0.58) !important;' +
                         '}' +
-                        '.modal-backdrop {' +
+                        '.modal-backdrop, #balanceModal.modal-backdrop, #addMoneyModal.modal-backdrop, #levelsModal.modal-backdrop {' +
                             'position: fixed !important;' +
-                            'top: 0 !important;' +
+                            'top: var(--mubk-header-offset, 68px) !important;' +
                             'left: 0 !important;' +
                             'right: 0 !important;' +
                             'bottom: 0 !important;' +
+                            'inset: var(--mubk-header-offset, 68px) 0 0 0 !important;' +
                             'width: 100% !important;' +
-                            'height: 100% !important;' +
+                            'height: auto !important;' +
+                            'max-height: none !important;' +
                             'z-index: 2147483000 !important;' +
                             'backdrop-filter: none !important;' +
                             '-webkit-backdrop-filter: none !important;' +
-                            'background: rgba(15, 23, 42, 0.62) !important;' +
+                            'background: rgba(15, 23, 42, 0.54) !important;' +
                             'overflow-y: auto !important;' +
                             '-webkit-overflow-scrolling: touch !important;' +
-                            'padding: 12vh 16px 36px !important;' +
+                            'padding: 18px 14px 48px !important;' +
                             'box-sizing: border-box !important;' +
                         '}' +
-                        '.modal-backdrop.open {' +
+                        '.modal-backdrop.open, #balanceModal.modal-backdrop.open, #addMoneyModal.modal-backdrop.open, #levelsModal.modal-backdrop.open {' +
                             'display: block !important;' +
                             'visibility: visible !important;' +
                             'opacity: 1 !important;' +
@@ -409,7 +469,7 @@ fun injectWebViewCompatibilityFixes(webView: WebView, jsBridge: MubkJsBridge) {
                             'height: auto !important;' +
                             'max-height: none !important;' +
                             'overflow: visible !important;' +
-                            'margin: 0 auto 24px !important;' +
+                            'margin: 0 auto 28px !important;' +
                             'padding: 24px 20px 22px !important;' +
                             'box-sizing: border-box !important;' +
                             'flex: none !important;' +
@@ -528,21 +588,42 @@ fun injectWebViewCompatibilityFixes(webView: WebView, jsBridge: MubkJsBridge) {
                     head.appendChild(style);
                 }
 
-                // Inline style safety net whenever any modal opens (prevents WebView flex collapse)
+                // Measure actual persistent header height so modals ALWAYS sit cleanly below it
+                function getHeaderOffsetPx() {
+                    var hdr = document.getElementById('persistentAppHeader') || document.querySelector('.app-header, header');
+                    if (!hdr) return 0;
+                    var rect = hdr.getBoundingClientRect();
+                    if (!rect || rect.height < 24) return 0;
+                    return Math.ceil(rect.height);
+                }
+
+                function syncHeaderOffsetVar() {
+                    var px = getHeaderOffsetPx();
+                    if (document.documentElement) {
+                        document.documentElement.style.setProperty('--mubk-header-offset', px + 'px');
+                    }
+                    return px;
+                }
+                syncHeaderOffsetVar();
+
+                // Inline style safety net whenever any modal opens (below header + zero WebView flex collapse)
                 function enforceOpenModalLayout(bd) {
                     if (!bd) return;
+                    var offsetPx = syncHeaderOffsetVar();
                     bd.style.setProperty('display', 'block', 'important');
                     bd.style.setProperty('position', 'fixed', 'important');
-                    bd.style.setProperty('top', '0', 'important');
+                    bd.style.setProperty('inset', offsetPx + 'px 0 0 0', 'important');
+                    bd.style.setProperty('top', offsetPx + 'px', 'important');
                     bd.style.setProperty('left', '0', 'important');
                     bd.style.setProperty('right', '0', 'important');
                     bd.style.setProperty('bottom', '0', 'important');
                     bd.style.setProperty('width', '100%', 'important');
-                    bd.style.setProperty('height', '100%', 'important');
+                    bd.style.setProperty('height', 'auto', 'important');
                     bd.style.setProperty('overflow-y', 'auto', 'important');
-                    bd.style.setProperty('padding', '12vh 16px 36px', 'important');
+                    bd.style.setProperty('padding', '18px 14px 48px', 'important');
                     bd.style.setProperty('backdrop-filter', 'none', 'important');
                     bd.style.setProperty('-webkit-backdrop-filter', 'none', 'important');
+                    bd.scrollTop = 0;
                     var card = bd.querySelector('.modal-card');
                     if (card) {
                         card.style.setProperty('display', 'block', 'important');
@@ -553,8 +634,19 @@ fun injectWebViewCompatibilityFixes(webView: WebView, jsBridge: MubkJsBridge) {
                         card.style.setProperty('overflow', 'visible', 'important');
                         card.style.setProperty('flex', 'none', 'important');
                         card.style.setProperty('transform', 'none', 'important');
-                        card.style.setProperty('margin', '0 auto 24px', 'important');
+                        card.style.setProperty('margin', '0 auto 28px', 'important');
                     }
+                }
+
+                // Keep top offset updated on orientation/resize changes without shifting over header
+                if (!window.__MUBK_RESIZE_BOUND__) {
+                    window.__MUBK_RESIZE_BOUND__ = true;
+                    window.addEventListener('resize', function() {
+                        var px = syncHeaderOffsetVar();
+                        document.querySelectorAll('.modal-backdrop.open').forEach(function(bd) {
+                            bd.style.setProperty('top', px + 'px', 'important');
+                        });
+                    }, { passive: true });
                 }
 
                 if (!window.__MUBK_MODAL_OBSERVER__ && typeof MutationObserver !== 'undefined') {
@@ -894,6 +986,10 @@ fun createConfiguredWebView(
             val urlString = uri.toString()
 
             if (PortalConfig.isTrustedPortalUrl(urlString)) {
+                if (PortalConfig.isPaymentGatewayUrl(urlString)) {
+                    hideSoftKeyboard(view)
+                    view?.scrollTo(0, 0)
+                }
                 return false
             }
 
@@ -910,22 +1006,32 @@ fun createConfiguredWebView(
 
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
             val currentUrl = url ?: PortalConfig.LOGIN_URL
-            jsBridge.isAllowedOrigin = PortalConfig.isExactPortalOrigin(currentUrl)
+            jsBridge.isAllowedOrigin = PortalConfig.isExactPortalOrigin(currentUrl) &&
+                !PortalConfig.isPaymentGatewayUrl(currentUrl)
+            // Dismiss lingering keyboard (e.g., from PIN modal before payment redirect) & reset scroll to top
+            hideSoftKeyboard(view)
+            view?.scrollTo(0, 0)
             onPageStarted(currentUrl)
         }
 
         override fun onPageCommitVisible(view: WebView?, url: String?) {
             super.onPageCommitVisible(view, url)
             val currentUrl = url ?: return
-            jsBridge.isAllowedOrigin = PortalConfig.isExactPortalOrigin(currentUrl)
+            jsBridge.isAllowedOrigin = PortalConfig.isExactPortalOrigin(currentUrl) &&
+                !PortalConfig.isPaymentGatewayUrl(currentUrl)
             if (view != null) {
-                injectWebViewCompatibilityFixes(view, jsBridge)
+                if (PortalConfig.isPaymentGatewayUrl(currentUrl)) {
+                    hideSoftKeyboard(view)
+                    view.scrollTo(0, 0)
+                }
+                injectWebViewCompatibilityFixes(view, jsBridge, currentUrl)
             }
         }
 
         override fun onPageFinished(view: WebView?, url: String?) {
             val currentUrl = url ?: PortalConfig.LOGIN_URL
-            jsBridge.isAllowedOrigin = PortalConfig.isExactPortalOrigin(currentUrl)
+            jsBridge.isAllowedOrigin = PortalConfig.isExactPortalOrigin(currentUrl) &&
+                !PortalConfig.isPaymentGatewayUrl(currentUrl)
             CookieManager.getInstance().flush()
             onPageFinished(
                 currentUrl,
@@ -934,7 +1040,11 @@ fun createConfiguredWebView(
                 view?.canGoForward() == true,
             )
             if (view != null) {
-                injectWebViewCompatibilityFixes(view, jsBridge)
+                if (PortalConfig.isPaymentGatewayUrl(currentUrl)) {
+                    hideSoftKeyboard(view)
+                    view.scrollTo(0, 0)
+                }
+                injectWebViewCompatibilityFixes(view, jsBridge, currentUrl)
                 dispatchBiometricStatusToWebView(view, jsBridge)
                 dispatchFcmTokenToWebView(view, jsBridge)
             }

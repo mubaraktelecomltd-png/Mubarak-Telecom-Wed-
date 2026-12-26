@@ -73,4 +73,50 @@ object PortalConfig {
         val path = runCatching { Uri.parse(rawUrl).path.orEmpty() }.getOrDefault("")
         return path.startsWith("/user/") && !isAuthOrPublicPath(rawUrl)
     }
+
+    fun isPaymentGatewayUrl(rawUrl: String?): Boolean {
+        if (rawUrl.isNullOrBlank()) return false
+        val uri = runCatching { Uri.parse(rawUrl.trim()) }.getOrNull() ?: return false
+        val host = uri.host?.lowercase(Locale.US).orEmpty()
+        val path = uri.path?.lowercase(Locale.US).orEmpty()
+        val query = uri.query?.lowercase(Locale.US).orEmpty()
+
+        val paymentHostTokens = listOf(
+            "pay.", "payment.", "checkout.", "pgw.",
+            "bkash", "nagad", "rocket", "upay",
+            "uddoktapay", "piprapay", "shurjopay", "sslcommerz", "aamarpay", "zinipay",
+        )
+        if (paymentHostTokens.any { host.contains(it) }) return true
+
+        val paymentPathTokens = listOf(
+            "/payment", "/pay/", "/checkout", "/gateway", "/pgw",
+            "/bkash", "/nagad", "/rocket", "/upay",
+            "/mubarak-pay", "/mubarakpay", "/autopay", "/auto-pay",
+            "/invoice/", "/execute-payment", "/verify-payment", "/callback",
+            "/uddoktapay", "/piprapay", "/shurjopay", "/sslcommerz", "/aamarpay",
+        )
+        if (paymentPathTokens.any { path.contains(it) } || path == "/pay") return true
+
+        return query.contains("paymentid=") || query.contains("invoice_id=") || query.contains("checkout")
+    }
+
+    /**
+     * Only inject dashboard-specific CSS/modal/input overrides on the portal's own
+     * non-payment pages so payment gateway checkouts render 100% untouched.
+     */
+    fun isDashboardUiInjectionAllowed(rawUrl: String?): Boolean {
+        if (rawUrl.isNullOrBlank()) return false
+        if (!isExactPortalOrigin(rawUrl)) return false
+        if (isPaymentGatewayUrl(rawUrl)) return false
+        val path = runCatching { Uri.parse(rawUrl).path.orEmpty().lowercase(Locale.US) }.getOrDefault("")
+        // Keep login/register/pin pages mostly native too; skip heavy dashboard overrides there
+        if (path.startsWith("/user/login") ||
+            path.startsWith("/user/register") ||
+            path.startsWith("/user/pin-verify") ||
+            path.startsWith("/user/quick-pin-login")
+        ) {
+            return false
+        }
+        return true
+    }
 }
