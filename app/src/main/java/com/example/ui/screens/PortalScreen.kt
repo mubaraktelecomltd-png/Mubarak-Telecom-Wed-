@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.util.Log
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -23,6 +24,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.runtime.key
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -35,24 +38,32 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color as ComposeColor
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import com.example.R
@@ -314,8 +325,23 @@ fun injectWebViewCompatibilityFixes(webView: WebView, jsBridge: MubkJsBridge) {
                             'transition: transform 0.12s ease !important;' +
                         '}' +
                         '.balance-btn:active { transform: scale(0.95) !important; }' +
-                        /* Hide server-side top loading bar everywhere */
-                        '#appLoadingBar { display: none !important; opacity: 0 !important; height: 0 !important; width: 0 !important; pointer-events: none !important; }' +
+                        /* Hide server-side top loading bar & WebView giveaway tag everywhere */
+                        '#appLoadingBar, .header-app-tag { display: none !important; opacity: 0 !important; height: 0 !important; width: 0 !important; pointer-events: none !important; }' +
+                        /* Crisp native-grade rounded inputs & promo banner polish */
+                        'input:not([type="radio"]):not([type="checkbox"]), select, textarea {' +
+                            'border-radius: 12px !important;' +
+                            'box-sizing: border-box !important;' +
+                        '}' +
+                        'input:not([type="radio"]):not([type="checkbox"]):focus, select:focus, textarea:focus {' +
+                            'outline: none !important;' +
+                            'border-color: #0047ab !important;' +
+                            'box-shadow: 0 0 0 3px rgba(0, 71, 171, 0.14) !important;' +
+                        '}' +
+                        '.promo {' +
+                            'border-radius: 18px !important;' +
+                            'border: 1px solid rgba(15, 23, 42, 0.06) !important;' +
+                            'box-shadow: 0 8px 22px -8px rgba(15, 23, 42, 0.12) !important;' +
+                        '}' +
                         /* Native Material 3-inspired floating bottom navigation bar */
                         '.user-bottom-nav {' +
                             'background: #ffffff !important;' +
@@ -977,6 +1003,7 @@ fun PortalScreen(
 private fun OfflineErrorView(
     onRetryClick: () -> Unit,
 ) {
+    val view = LocalView.current
     val previewPainter = if (LocalInspectionMode.current) {
         painterResource(R.drawable.img_offline_art)
     } else {
@@ -986,61 +1013,132 @@ private fun OfflineErrorView(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
-            .padding(24.dp),
+            .background(ComposeColor(0xFFF5F8FD)),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier.widthIn(max = 420.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+        // Subtle diamond lattice matching Splash & BiometricLockScreen
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val w = size.width
+            val h = size.height
+            val tileW = w / 3.8f
+            val tileH = tileW * 1.45f
+            val cols = (w / tileW).toInt() + 2
+            val rows = (h / tileH).toInt() + 2
+            val lightShade = ComposeColor(0xFFEAF0FA).copy(alpha = 0.72f)
+            val deepShade = ComposeColor(0xFFE2E8F4).copy(alpha = 0.45f)
+            for (r in -1..rows) {
+                for (c in -1..cols) {
+                    val cx = c * tileW + if (r % 2 == 0) 0f else tileW / 2f
+                    val cy = r * (tileH * 0.5f)
+                    val path = Path().apply {
+                        moveTo(cx, cy - tileH / 2f)
+                        lineTo(cx + tileW / 2f, cy)
+                        lineTo(cx, cy + tileH / 2f)
+                        lineTo(cx - tileW / 2f, cy)
+                        close()
+                    }
+                    val fillColor = if ((r + c) % 3 == 0) deepShade else lightShade
+                    drawPath(path = path, color = fillColor)
+                }
+            }
+        }
+
+        Surface(
+            modifier = Modifier
+                .padding(horizontal = 24.dp)
+                .widthIn(max = 400.dp)
+                .fillMaxWidth(),
+            shape = RoundedCornerShape(26.dp),
+            color = ComposeColor.White,
+            shadowElevation = 10.dp,
+            border = BorderStroke(1.dp, ComposeColor(0xFFE2E8F0)),
         ) {
-            AsyncImage(
-                model = R.drawable.img_offline_art,
-                contentDescription = stringResource(R.string.cd_offline_art),
-                placeholder = previewPainter,
-                error = previewPainter,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxWidth(0.82f)
-                    .aspectRatio(4f / 3f)
-                    .clip(RoundedCornerShape(20.dp)),
-            )
-
-            Spacer(modifier = Modifier.height(20.dp))
-
-            Text(
-                text = stringResource(R.string.offline_title),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onBackground,
-                textAlign = TextAlign.Center,
-            )
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = stringResource(R.string.offline_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-
-            Spacer(modifier = Modifier.height(24.dp))
-
-            Button(
-                onClick = onRetryClick,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("btn_retry_portal"),
-                shape = RoundedCornerShape(14.dp),
+            Column(
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Refresh,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
+                Surface(
+                    modifier = Modifier.size(64.dp),
+                    shape = CircleShape,
+                    color = ComposeColor(0xFFF1F5F9),
+                    border = BorderStroke(1.dp, ComposeColor(0xFFE2E8F0)),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        AsyncImage(
+                            model = R.drawable.img_mubarak_logo,
+                            contentDescription = stringResource(R.string.cd_brand_logo),
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(CircleShape),
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                AsyncImage(
+                    model = R.drawable.img_offline_art,
+                    contentDescription = stringResource(R.string.cd_offline_art),
+                    placeholder = previewPainter,
+                    error = previewPainter,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxWidth(0.76f)
+                        .aspectRatio(4f / 3f)
+                        .clip(RoundedCornerShape(18.dp)),
                 )
-                Spacer(modifier = Modifier.size(8.dp))
-                Text(text = stringResource(R.string.btn_retry))
+
+                Spacer(modifier = Modifier.height(18.dp))
+
+                Text(
+                    text = stringResource(R.string.offline_title),
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 20.sp,
+                    ),
+                    color = ComposeColor(0xFF0F172A),
+                    textAlign = TextAlign.Center,
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = stringResource(R.string.offline_subtitle),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = ComposeColor(0xFF475569),
+                    textAlign = TextAlign.Center,
+                )
+
+                Spacer(modifier = Modifier.height(22.dp))
+
+                Button(
+                    onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onRetryClick()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .testTag("btn_retry_portal"),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ComposeColor(0xFF0047AB),
+                        contentColor = ComposeColor.White,
+                    ),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Refresh,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Text(
+                        text = stringResource(R.string.btn_retry),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 15.sp,
+                    )
+                }
             }
         }
     }

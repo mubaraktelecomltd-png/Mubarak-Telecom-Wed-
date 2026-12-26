@@ -25,16 +25,28 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -47,10 +59,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.core.view.WindowCompat
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -68,6 +84,7 @@ import com.example.ui.screens.dispatchBiometricStatusToWebView
 import com.example.ui.screens.dispatchFcmTokenToWebView
 import com.example.ui.screens.invokeBiometricJsCallback
 import com.example.ui.theme.MubkPortalTheme
+import com.example.util.NetworkMonitor
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -83,6 +100,7 @@ class MainActivity : FragmentActivity() {
         setContent {
             MubkPortalTheme {
                 var showSplash by remember { mutableStateOf(true) }
+                var splashRefreshCount by remember { mutableStateOf(0) }
 
                 LaunchedEffect(showSplash) {
                     val controller = WindowCompat.getInsetsController(window, window.decorView)
@@ -90,8 +108,8 @@ class MainActivity : FragmentActivity() {
                     controller.isAppearanceLightNavigationBars = true
                 }
 
-                LaunchedEffect(Unit) {
-                    delay(5500L)
+                LaunchedEffect(splashRefreshCount) {
+                    delay(if (splashRefreshCount == 0) 5500L else 850L)
                     showSplash = false
                 }
 
@@ -100,12 +118,17 @@ class MainActivity : FragmentActivity() {
                         activity = this@MainActivity,
                         viewModel = viewModel,
                         isSplashVisible = showSplash,
+                        splashRefreshCount = splashRefreshCount,
                     )
                     AnimatedVisibility(
                         visible = showSplash,
                         exit = fadeOut(animationSpec = tween(durationMillis = 420)),
                     ) {
-                        SplashScreen()
+                        SplashScreen(
+                            onRefreshClick = {
+                                splashRefreshCount += 1
+                            },
+                        )
                     }
                 }
             }
@@ -125,6 +148,7 @@ private fun MubarakTelecomApp(
     activity: FragmentActivity,
     viewModel: PortalViewModel,
     isSplashVisible: Boolean,
+    splashRefreshCount: Int,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -134,6 +158,10 @@ private fun MubarakTelecomApp(
 
     var pendingFileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+    val isOnline by remember(context) {
+        NetworkMonitor.observeConnectivity(context)
+    }.collectAsStateWithLifecycle(initialValue = NetworkMonitor.isCurrentlyOnline(context))
+    var wasOffline by remember { mutableStateOf(false) }
 
     val filePickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
@@ -371,21 +399,85 @@ private fun MubarakTelecomApp(
         }
     }
 
+    // Reload portal immediately when user taps the rotating refresh icon on the splash screen
+    LaunchedEffect(splashRefreshCount) {
+        if (splashRefreshCount > 0) {
+            viewModel.clearPageError()
+            webView.reload()
+        }
+    }
+
+    // Auto-reload cleanly and notify user when internet connection comes back
+    LaunchedEffect(isOnline, isSplashVisible) {
+        if (!isOnline) {
+            wasOffline = true
+        } else if (wasOffline) {
+            wasOffline = false
+            viewModel.clearPageError()
+            webView.reload()
+            if (!isSplashVisible) {
+                snackbarHostState.showSnackbar(
+                    context.getString(R.string.online_restored_text)
+                )
+            }
+        }
+    }
+
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         ) { innerPadding ->
-            PortalScreen(
-                uiState = uiState,
-                webView = webView,
-                onReloadClick = {
-                    viewModel.clearPageError()
-                    webView.reload()
-                },
-                modifier = Modifier.padding(innerPadding),
-            )
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                PortalScreen(
+                    uiState = uiState,
+                    webView = webView,
+                    onReloadClick = {
+                        viewModel.clearPageError()
+                        webView.reload()
+                    },
+                )
+
+                AnimatedVisibility(
+                    visible = !isOnline && !isSplashVisible && !uiState.isAppLocked,
+                    enter = slideInVertically(initialOffsetY = { -it }) + fadeIn(),
+                    exit = slideOutVertically(targetOffsetY = { -it }) + fadeOut(),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(top = 12.dp, start = 16.dp, end = 16.dp),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = Color(0xFF991B1B),
+                        contentColor = Color.White,
+                        shadowElevation = 6.dp,
+                        modifier = Modifier.testTag("offline_status_banner"),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.WifiOff,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.offline_banner_text),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         AnimatedVisibility(

@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -7,9 +9,12 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,16 +27,21 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
@@ -39,12 +49,15 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -52,9 +65,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
+import kotlinx.coroutines.launch
 
 @Composable
-fun SplashScreen(modifier: Modifier = Modifier) {
+fun SplashScreen(
+    onRefreshClick: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val view = LocalView.current
+    val scope = rememberCoroutineScope()
     val previewPainter = if (LocalInspectionMode.current) {
         painterResource(R.drawable.img_mubarak_logo_splash)
     } else {
@@ -64,10 +83,10 @@ fun SplashScreen(modifier: Modifier = Modifier) {
     val infiniteTransition = rememberInfiniteTransition(label = "splash_anim")
 
     val pulseScale by infiniteTransition.animateFloat(
-        initialValue = 0.96f,
+        initialValue = 0.97f,
         targetValue = 1.03f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 1500, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "logo_scale",
@@ -77,11 +96,24 @@ fun SplashScreen(modifier: Modifier = Modifier) {
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3600, easing = LinearEasing),
+            animation = tween(durationMillis = 3400, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "ring_rotation",
     )
+
+    val iconAmbientRotation by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2400, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "refresh_icon_rotation",
+    )
+
+    // Extra crisp spin boost on user tap
+    val tapSpinBoost = remember { Animatable(0f) }
 
     // Smoothly shifts the gradient colors across "Mubarak Telecom"
     val titleShift by infiniteTransition.animateFloat(
@@ -137,6 +169,20 @@ fun SplashScreen(modifier: Modifier = Modifier) {
                     drawPath(path = diamond, color = shade.copy(alpha = 0.72f))
                 }
             }
+
+            // Soft radial center glow so the logo & title stand out cleanly
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = 0.92f),
+                        Color.White.copy(alpha = 0.0f),
+                    ),
+                    center = Offset(size.width / 2f, size.height * 0.48f),
+                    radius = size.minDimension * 0.68f,
+                ),
+                center = Offset(size.width / 2f, size.height * 0.48f),
+                radius = size.minDimension * 0.68f,
+            )
         }
 
         Column(
@@ -145,140 +191,127 @@ fun SplashScreen(modifier: Modifier = Modifier) {
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(horizontal = 28.dp, vertical = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween,
+            verticalArrangement = Arrangement.Center,
         ) {
-            Spacer(modifier = Modifier.height(24.dp))
-
-            // Centered circular logo, gradient animated title, and circular spinner
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
+            // Circular logo with rotating multi-color gradient halo
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.size(196.dp),
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.size(188.dp),
-                ) {
-                    // Rotating subtle gradient halo ring around the circular logo
-                    Canvas(modifier = Modifier.size(174.dp)) {
-                        rotate(degrees = ringRotation) {
-                            drawArc(
-                                brush = Brush.sweepGradient(
-                                    colors = listOf(
-                                        Color(0xFF0047AB),
-                                        Color(0xFF06B6D4),
-                                        Color(0xFF10B981),
-                                        Color.Transparent,
-                                        Color(0xFF0047AB),
-                                    )
+                Canvas(modifier = Modifier.size(182.dp)) {
+                    rotate(degrees = ringRotation) {
+                        drawArc(
+                            brush = Brush.sweepGradient(
+                                colors = listOf(
+                                    Color(0xFF0047AB),
+                                    Color(0xFF06B6D4),
+                                    Color(0xFF10B981),
+                                    Color.Transparent,
+                                    Color(0xFF0047AB),
                                 ),
-                                startAngle = 0f,
-                                sweepAngle = 360f,
-                                useCenter = false,
-                                style = androidx.compose.ui.graphics.drawscope.Stroke(
-                                    width = 3.5.dp.toPx(),
-                                    cap = StrokeCap.Round,
-                                ),
-                            )
-                        }
-                    }
-
-                    // Circular logo card
-                    Box(
-                        modifier = Modifier
-                            .size(152.dp)
-                            .scale(pulseScale)
-                            .shadow(
-                                elevation = 14.dp,
-                                shape = CircleShape,
-                                ambientColor = Color(0xFF0047AB).copy(alpha = 0.22f),
-                                spotColor = Color(0xFF0047AB).copy(alpha = 0.26f),
-                            )
-                            .clip(CircleShape)
-                            .background(Color.White)
-                            .border(
-                                width = 2.dp,
-                                color = Color(0xFFE2E8F0),
-                                shape = CircleShape,
-                            )
-                            .padding(14.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        AsyncImage(
-                            model = R.drawable.img_mubarak_logo_splash,
-                            contentDescription = stringResource(R.string.cd_brand_logo),
-                            placeholder = previewPainter,
-                            error = previewPainter,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(CircleShape),
+                            ),
+                            startAngle = 0f,
+                            sweepAngle = 360f,
+                            useCenter = false,
+                            style = Stroke(
+                                width = 3.5.dp.toPx(),
+                                cap = StrokeCap.Round,
+                            ),
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(28.dp))
-
-                // Gradient color-shifting brand name
-                Text(
-                    text = stringResource(R.string.splash_title),
-                    style = TextStyle(
-                        brush = titleBrush,
-                        fontSize = 31.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.4.sp,
-                        fontFamily = MaterialTheme.typography.headlineMedium.fontFamily,
-                    ),
-                    textAlign = TextAlign.Center,
-                )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                Text(
-                    text = stringResource(R.string.splash_subtitle),
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontWeight = FontWeight.Medium,
-                    ),
-                    color = Color(0xFF475569),
-                    textAlign = TextAlign.Center,
-                )
-
-                Spacer(modifier = Modifier.height(34.dp))
-
-                // Circular spinning loader icon (no horizontal bar)
                 Box(
-                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(56.dp)
+                        .size(160.dp)
+                        .scale(pulseScale)
+                        .shadow(
+                            elevation = 16.dp,
+                            shape = CircleShape,
+                            ambientColor = Color(0xFF0047AB).copy(alpha = 0.22f),
+                            spotColor = Color(0xFF0047AB).copy(alpha = 0.28f),
+                        )
                         .clip(CircleShape)
-                        .background(Color(0xFFF1F5F9))
-                        .border(1.dp, Color(0xFFE2E8F0), CircleShape),
+                        .background(Color.White)
+                        .border(
+                            width = 2.dp,
+                            color = Color(0xFFE2E8F0),
+                            shape = CircleShape,
+                        )
+                        .padding(14.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    CircularProgressIndicator(
+                    AsyncImage(
+                        model = R.drawable.img_mubarak_logo_splash,
+                        contentDescription = stringResource(R.string.cd_brand_logo),
+                        placeholder = previewPainter,
+                        error = previewPainter,
+                        contentScale = ContentScale.Fit,
                         modifier = Modifier
-                            .size(34.dp)
-                            .testTag("splash_circular_loader"),
-                        color = Color(0xFF0047AB),
-                        trackColor = Color(0xFFCBD5E1),
-                        strokeWidth = 3.5.dp,
-                        strokeCap = StrokeCap.Round,
+                            .fillMaxSize()
+                            .clip(CircleShape),
                     )
                 }
             }
 
-            // Minimal crisp bottom badge
+            Spacer(modifier = Modifier.height(30.dp))
+
+            // Animated gradient brand name (no extra subtitle or badge text)
+            Text(
+                text = stringResource(R.string.splash_title),
+                style = TextStyle(
+                    brush = titleBrush,
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    letterSpacing = 0.5.sp,
+                    fontFamily = MaterialTheme.typography.headlineMedium.fontFamily,
+                ),
+                textAlign = TextAlign.Center,
+            )
+
+            Spacer(modifier = Modifier.height(44.dp))
+
+            // Clean circular rotating refresh arrow button (tap to refresh immediately)
             Surface(
-                color = Color(0xFFF1F5F9),
-                shape = RoundedCornerShape(50),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                modifier = Modifier
+                    .size(60.dp)
+                    .shadow(
+                        elevation = 10.dp,
+                        shape = CircleShape,
+                        ambientColor = Color(0xFF0047AB).copy(alpha = 0.20f),
+                        spotColor = Color(0xFF0047AB).copy(alpha = 0.24f),
+                    )
+                    .clip(CircleShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = ripple(bounded = true, color = Color(0xFF0047AB)),
+                        role = Role.Button,
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            scope.launch {
+                                tapSpinBoost.animateTo(
+                                    targetValue = tapSpinBoost.value + 360f,
+                                    animationSpec = tween(durationMillis = 550, easing = FastOutSlowInEasing),
+                                )
+                            }
+                            onRefreshClick()
+                        },
+                    )
+                    .testTag("splash_refresh_button"),
+                shape = CircleShape,
+                color = Color.White,
+                border = BorderStroke(1.5.dp, Color(0xFFDBEAFE)),
             ) {
-                Text(
-                    text = stringResource(R.string.splash_badge),
-                    style = MaterialTheme.typography.labelMedium.copy(
-                        fontWeight = FontWeight.SemiBold,
-                    ),
-                    color = Color(0xFF0F172A).copy(alpha = 0.78f),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = stringResource(R.string.cd_splash_refresh),
+                        tint = Color(0xFF0047AB),
+                        modifier = Modifier
+                            .size(30.dp)
+                            .rotate(iconAmbientRotation + tapSpinBoost.value),
+                    )
+                }
             }
         }
     }
