@@ -32,6 +32,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,17 +40,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -186,28 +193,13 @@ fun injectWebViewCompatibilityFixes(
         PortalConfig.isDashboardUiInjectionAllowed(targetUrl)
 
     if (!allowDashboardOverrides) {
-        // On payment gateways, checkout pages, and external subdomains:
-        // remove any leftover dashboard CSS and reset scroll cleanly so the page renders 100% natively.
+        // On payment gateways, checkouts, and all non-dashboard pages:
+        // ONLY remove any leftover dashboard stylesheet — zero blur/scroll/viewport mutations!
         val cleanupScript = """
             (function() {
                 try {
                     var oldStyle = document.getElementById('mubk-webview-compat-style');
                     if (oldStyle && oldStyle.parentNode) oldStyle.parentNode.removeChild(oldStyle);
-                    if (document.activeElement && document.activeElement.blur && !document.__mubkUserInteracted) {
-                        var tag = (document.activeElement.tagName || '').toLowerCase();
-                        if (tag === 'input' || tag === 'textarea' || tag === 'select') {
-                            document.activeElement.blur();
-                        }
-                    }
-                    if (!document.__mubkUserInteracted) {
-                        window.scrollTo(0, 0);
-                        if (document.documentElement) document.documentElement.scrollTop = 0;
-                        if (document.body) document.body.scrollTop = 0;
-                    }
-                    if (!document.__mubkTouchBound) {
-                        document.__mubkTouchBound = true;
-                        document.addEventListener('pointerdown', function() { document.__mubkUserInteracted = true; }, { passive: true, once: true });
-                    }
                 } catch (e) {}
             })();
         """.trimIndent()
@@ -421,14 +413,17 @@ fun injectWebViewCompatibilityFixes(
                             'padding: 5px 14px !important;' +
                             'border-radius: 999px !important;' +
                         '}' +
-                        /* Keep sticky app header anchored cleanly ABOVE modals so nothing climbs over it */
+                        /* Keep sticky app header anchored cleanly ABOVE modals with subtle native elevation */
                         '#persistentAppHeader, .app-header {' +
                             'position: fixed !important;' +
                             'top: 0 !important;' +
                             'left: 0 !important;' +
                             'right: 0 !important;' +
                             'z-index: 2147483500 !important;' +
+                            'box-shadow: 0 2px 14px -4px rgba(15, 23, 42, 0.10) !important;' +
                         '}' +
+                        '.pro-notif-btn, .pro-level-btn { transition: transform 0.12s ease, opacity 0.12s ease !important; }' +
+                        '.pro-notif-btn:active, .pro-level-btn:active { transform: scale(0.93) !important; opacity: 0.88 !important; }' +
                         /* Bulletproof zero-blur modals positioned cleanly BELOW the app header */
                         '.notif-sheet-backdrop, .services-hub-backdrop, .pin-gate-overlay {' +
                             'backdrop-filter: none !important;' +
@@ -916,9 +911,14 @@ fun createConfiguredWebView(
     webView.overScrollMode = View.OVER_SCROLL_NEVER
     webView.isHapticFeedbackEnabled = true
     webView.setOnLongClickListener { v ->
-        val hit = (v as? WebView)?.hitTestResult
+        val wv = v as? WebView
+        val currentUrl = wv?.url
+        // Allow full copy/paste on payment gateways and non-dashboard pages (agent number, TrxID, etc.)
+        if (!PortalConfig.isDashboardUiInjectionAllowed(currentUrl)) {
+            return@setOnLongClickListener false
+        }
+        val hit = wv?.hitTestResult
         val type = hit?.type ?: WebView.HitTestResult.UNKNOWN_TYPE
-        // Allow copy/paste inside editable inputs; suppress browser long-press popup elsewhere
         type != WebView.HitTestResult.EDIT_TEXT_TYPE
     }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -930,15 +930,16 @@ fun createConfiguredWebView(
 
     webView.settings.apply {
         javaScriptEnabled = true
+        javaScriptCanOpenWindowsAutomatically = true
         domStorageEnabled = true
         databaseEnabled = true
         allowFileAccess = false
         allowContentAccess = false
         mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         useWideViewPort = true
-        loadWithOverviewMode = true
-        setSupportZoom(false)
-        builtInZoomControls = false
+        loadWithOverviewMode = false
+        setSupportZoom(true)
+        builtInZoomControls = true
         displayZoomControls = false
         textZoom = 100
         cacheMode = WebSettings.LOAD_DEFAULT
@@ -949,7 +950,10 @@ fun createConfiguredWebView(
             @Suppress("DEPRECATION")
             forceDark = WebSettings.FORCE_DARK_OFF
         }
-        userAgentString = "$userAgentString MubarakTelecomApp/${jsBridge.userAgentVersion()}"
+        // Strip "; wv" marker so payment gateways (bKash/Nagad/Mubarak Pay) render identically to Chrome
+        userAgentString = userAgentString
+            .replace("; wv", "")
+            .replace(Regex("Version/\\d+\\.\\d+\\s+"), "")
     }
 
     webView.addJavascriptInterface(jsBridge, "MubkApp")
@@ -1006,11 +1010,15 @@ fun createConfiguredWebView(
 
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
             val currentUrl = url ?: PortalConfig.LOGIN_URL
-            jsBridge.isAllowedOrigin = PortalConfig.isExactPortalOrigin(currentUrl) &&
-                !PortalConfig.isPaymentGatewayUrl(currentUrl)
-            // Dismiss lingering keyboard (e.g., from PIN modal before payment redirect) & reset scroll to top
-            hideSoftKeyboard(view)
-            view?.scrollTo(0, 0)
+            val isPaymentPage = PortalConfig.isPaymentGatewayUrl(currentUrl)
+            jsBridge.isAllowedOrigin = PortalConfig.isExactPortalOrigin(currentUrl) && !isPaymentPage
+            if (isPaymentPage) {
+                hideSoftKeyboard(view)
+            }
+            view?.settings?.apply {
+                loadWithOverviewMode = !isPaymentPage && PortalConfig.isDashboardUiInjectionAllowed(currentUrl)
+                setSupportZoom(isPaymentPage || !PortalConfig.isDashboardUiInjectionAllowed(currentUrl))
+            }
             onPageStarted(currentUrl)
         }
 
@@ -1020,18 +1028,14 @@ fun createConfiguredWebView(
             jsBridge.isAllowedOrigin = PortalConfig.isExactPortalOrigin(currentUrl) &&
                 !PortalConfig.isPaymentGatewayUrl(currentUrl)
             if (view != null) {
-                if (PortalConfig.isPaymentGatewayUrl(currentUrl)) {
-                    hideSoftKeyboard(view)
-                    view.scrollTo(0, 0)
-                }
                 injectWebViewCompatibilityFixes(view, jsBridge, currentUrl)
             }
         }
 
         override fun onPageFinished(view: WebView?, url: String?) {
             val currentUrl = url ?: PortalConfig.LOGIN_URL
-            jsBridge.isAllowedOrigin = PortalConfig.isExactPortalOrigin(currentUrl) &&
-                !PortalConfig.isPaymentGatewayUrl(currentUrl)
+            val isPaymentPage = PortalConfig.isPaymentGatewayUrl(currentUrl)
+            jsBridge.isAllowedOrigin = PortalConfig.isExactPortalOrigin(currentUrl) && !isPaymentPage
             CookieManager.getInstance().flush()
             onPageFinished(
                 currentUrl,
@@ -1040,13 +1044,11 @@ fun createConfiguredWebView(
                 view?.canGoForward() == true,
             )
             if (view != null) {
-                if (PortalConfig.isPaymentGatewayUrl(currentUrl)) {
-                    hideSoftKeyboard(view)
-                    view.scrollTo(0, 0)
-                }
                 injectWebViewCompatibilityFixes(view, jsBridge, currentUrl)
-                dispatchBiometricStatusToWebView(view, jsBridge)
-                dispatchFcmTokenToWebView(view, jsBridge)
+                if (!isPaymentPage) {
+                    dispatchBiometricStatusToWebView(view, jsBridge)
+                    dispatchFcmTokenToWebView(view, jsBridge)
+                }
             }
         }
 
@@ -1086,16 +1088,95 @@ fun PortalScreen(
     uiState: PortalUiState,
     webView: WebView,
     onReloadClick: () -> Unit,
+    onOpenInBrowserClick: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val isPaymentPage = PortalConfig.isPaymentGatewayUrl(uiState.currentPageUrl)
+
     Box(modifier = modifier.fillMaxSize()) {
-        key(webView) {
-            AndroidView(
-                factory = { webView },
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("portal_webview"),
-            )
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Minimal native bar ONLY on payment gateway pages (zero extra bars on dashboard/login)
+            AnimatedVisibility(visible = isPaymentPage) {
+                Surface(
+                    color = ComposeColor.White,
+                    shadowElevation = 4.dp,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("payment_gateway_bar"),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(50.dp)
+                            .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        IconButton(
+                            onClick = {
+                                if (webView.canGoBack()) webView.goBack()
+                            },
+                            modifier = Modifier.testTag("payment_back_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                contentDescription = stringResource(R.string.cd_back),
+                                tint = ComposeColor(0xFF0F172A),
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.weight(1f),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Lock,
+                                contentDescription = null,
+                                tint = ComposeColor(0xFF059669),
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.payment_bar_title),
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = ComposeColor(0xFF0F172A),
+                            )
+                        }
+
+                        TextButton(
+                            onClick = { onOpenInBrowserClick(uiState.currentPageUrl) },
+                            modifier = Modifier.testTag("payment_open_browser_button"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.OpenInBrowser,
+                                contentDescription = stringResource(R.string.cd_payment_open_browser),
+                                tint = ComposeColor(0xFF0047AB),
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.payment_open_browser),
+                                style = MaterialTheme.typography.labelMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = ComposeColor(0xFF0047AB),
+                            )
+                        }
+                    }
+                }
+            }
+
+            key(webView) {
+                AndroidView(
+                    factory = { webView },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .testTag("portal_webview"),
+                )
+            }
         }
 
         // Clean full-screen offline / server error view

@@ -27,6 +27,9 @@
     <string name="msg_press_back_again">অ্যাপ বন্ধ করতে আবার ব্যাক বাটনে চাপ দিন</string>
     <string name="offline_banner_text">ইন্টারনেট সংযোগ বিচ্ছিন্ন — সংযোগের অপেক্ষায়...</string>
     <string name="online_restored_text">ইন্টারনেট সংযোগ ফিরে এসেছে</string>
+    <string name="payment_bar_title">নিরাপদ পেমেন্ট</string>
+    <string name="payment_open_browser">ব্রাউজারে</string>
+    <string name="cd_payment_open_browser">পেমেন্ট পেইজ ব্রাউজারে খুলুন</string>
 
     <!-- Alerts Screen -->
     <string name="alerts_title">বিজ্ঞপ্তি ইনবক্স</string>

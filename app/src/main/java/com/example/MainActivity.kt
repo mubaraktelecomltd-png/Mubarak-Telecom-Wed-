@@ -25,8 +25,11 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -36,14 +39,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Fingerprint
 import androidx.compose.material.icons.filled.WifiOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -122,7 +129,11 @@ class MainActivity : FragmentActivity() {
                     )
                     AnimatedVisibility(
                         visible = showSplash,
-                        exit = fadeOut(animationSpec = tween(durationMillis = 420)),
+                        exit = fadeOut(animationSpec = tween(durationMillis = 420)) +
+                            scaleOut(
+                                targetScale = 1.045f,
+                                animationSpec = tween(durationMillis = 420),
+                            ),
                     ) {
                         SplashScreen(
                             onRefreshClick = {
@@ -427,7 +438,19 @@ private fun MubarakTelecomApp(
         Scaffold(
             modifier = Modifier.fillMaxSize(),
             contentWindowInsets = WindowInsets.safeDrawing,
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            containerColor = Color.White,
+            snackbarHost = {
+                SnackbarHost(hostState = snackbarHostState) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        shape = RoundedCornerShape(14.dp),
+                        containerColor = Color(0xFF0F172A),
+                        contentColor = Color.White,
+                        actionColor = Color(0xFF60A5FA),
+                        modifier = Modifier.padding(horizontal = 8.dp),
+                    )
+                }
+            },
         ) { innerPadding ->
             Box(
                 modifier = Modifier
@@ -440,6 +463,18 @@ private fun MubarakTelecomApp(
                     onReloadClick = {
                         viewModel.clearPageError()
                         webView.reload()
+                    },
+                    onOpenInBrowserClick = { url ->
+                        val safeUri = runCatching { Uri.parse(url) }.getOrNull()
+                        if (safeUri != null && PortalConfig.isSafeExternalUrl(url)) {
+                            openExternalUri(context, safeUri) {
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        context.getString(R.string.msg_external_app_missing)
+                                    )
+                                }
+                            }
+                        }
                     },
                 )
 
@@ -455,7 +490,8 @@ private fun MubarakTelecomApp(
                         shape = RoundedCornerShape(999.dp),
                         color = Color(0xFF991B1B),
                         contentColor = Color.White,
-                        shadowElevation = 6.dp,
+                        shadowElevation = 8.dp,
+                        border = BorderStroke(1.dp, Color(0xFFFCA5A5).copy(alpha = 0.35f)),
                         modifier = Modifier.testTag("offline_status_banner"),
                     ) {
                         Row(
@@ -482,8 +518,8 @@ private fun MubarakTelecomApp(
 
         AnimatedVisibility(
             visible = uiState.isAppLocked,
-            enter = fadeIn(animationSpec = tween(durationMillis = 200)),
-            exit = fadeOut(animationSpec = tween(durationMillis = 250)),
+            enter = fadeIn(animationSpec = tween(durationMillis = 220)),
+            exit = fadeOut(animationSpec = tween(durationMillis = 260)),
         ) {
             BiometricLockScreen(
                 errorMessage = uiState.biometricError,
@@ -497,8 +533,36 @@ private fun MubarakTelecomApp(
     if (uiState.showEnableBiometricDialog && !uiState.isAppLocked && !isSplashVisible) {
         AlertDialog(
             onDismissRequest = { viewModel.dismissEnableBiometricDialog() },
-            title = { Text(text = stringResource(R.string.biometric_enable_dialog_title)) },
-            text = { Text(text = stringResource(R.string.biometric_enable_dialog_body)) },
+            shape = RoundedCornerShape(24.dp),
+            containerColor = Color.White,
+            icon = {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(54.dp)
+                        .background(Color(0xFFEFF6FF), CircleShape),
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Fingerprint,
+                        contentDescription = null,
+                        tint = Color(0xFF0047AB),
+                        modifier = Modifier.size(28.dp),
+                    )
+                }
+            },
+            title = {
+                Text(
+                    text = stringResource(R.string.biometric_enable_dialog_title),
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF0F172A),
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.biometric_enable_dialog_body),
+                    color = Color(0xFF475569),
+                )
+            },
             confirmButton = {
                 Button(
                     onClick = {
@@ -516,9 +580,17 @@ private fun MubarakTelecomApp(
                             onError = { _, _ -> },
                         )
                     },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF0047AB),
+                        contentColor = Color.White,
+                    ),
                     modifier = Modifier.testTag("btn_biometric_dialog_enable"),
                 ) {
-                    Text(text = stringResource(R.string.biometric_enable_confirm))
+                    Text(
+                        text = stringResource(R.string.biometric_enable_confirm),
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             },
             dismissButton = {
@@ -526,7 +598,11 @@ private fun MubarakTelecomApp(
                     onClick = { viewModel.dismissEnableBiometricDialog() },
                     modifier = Modifier.testTag("btn_biometric_dialog_cancel"),
                 ) {
-                    Text(text = stringResource(R.string.biometric_enable_cancel))
+                    Text(
+                        text = stringResource(R.string.biometric_enable_cancel),
+                        color = Color(0xFF475569),
+                        fontWeight = FontWeight.SemiBold,
+                    )
                 }
             },
         )

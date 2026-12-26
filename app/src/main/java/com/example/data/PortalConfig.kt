@@ -82,18 +82,18 @@ object PortalConfig {
         val query = uri.query?.lowercase(Locale.US).orEmpty()
 
         val paymentHostTokens = listOf(
-            "pay.", "payment.", "checkout.", "pgw.",
+            "pay.", "mpay.", "payment.", "checkout.", "pgw.",
             "bkash", "nagad", "rocket", "upay",
             "uddoktapay", "piprapay", "shurjopay", "sslcommerz", "aamarpay", "zinipay",
         )
         if (paymentHostTokens.any { host.contains(it) }) return true
 
         val paymentPathTokens = listOf(
-            "/payment", "/pay/", "/checkout", "/gateway", "/pgw",
+            "/payment", "/pay/", "/mpay", "/pg/", "/checkout", "/gateway", "/pgw",
             "/bkash", "/nagad", "/rocket", "/upay",
             "/mubarak-pay", "/mubarakpay", "/autopay", "/auto-pay",
             "/invoice/", "/execute-payment", "/verify-payment", "/callback",
-            "/uddoktapay", "/piprapay", "/shurjopay", "/sslcommerz", "/aamarpay",
+            "/trx", "/deposit", "/uddoktapay", "/piprapay", "/shurjopay", "/sslcommerz", "/aamarpay",
         )
         if (paymentPathTokens.any { path.contains(it) } || path == "/pay") return true
 
@@ -101,22 +101,16 @@ object PortalConfig {
     }
 
     /**
-     * Only inject dashboard-specific CSS/modal/input overrides on the portal's own
-     * non-payment pages so payment gateway checkouts render 100% untouched.
+     * Strict whitelist: ONLY inject dashboard-specific CSS/modal overrides on the exact
+     * dashboard home page so payment gateways, checkouts, and all inner forms stay 100% native.
      */
     fun isDashboardUiInjectionAllowed(rawUrl: String?): Boolean {
         if (rawUrl.isNullOrBlank()) return false
         if (!isExactPortalOrigin(rawUrl)) return false
         if (isPaymentGatewayUrl(rawUrl)) return false
-        val path = runCatching { Uri.parse(rawUrl).path.orEmpty().lowercase(Locale.US) }.getOrDefault("")
-        // Keep login/register/pin pages mostly native too; skip heavy dashboard overrides there
-        if (path.startsWith("/user/login") ||
-            path.startsWith("/user/register") ||
-            path.startsWith("/user/pin-verify") ||
-            path.startsWith("/user/quick-pin-login")
-        ) {
-            return false
-        }
-        return true
+        val path = runCatching {
+            Uri.parse(rawUrl).path.orEmpty().trimEnd('/').lowercase(Locale.US)
+        }.getOrDefault("")
+        return path == "/user" || path == "/user/dashboard" || path == "/user/home"
     }
 }

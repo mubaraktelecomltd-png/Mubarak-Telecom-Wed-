@@ -43,9 +43,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
@@ -83,6 +85,16 @@ fun BiometricLockScreen(
         label = "fp_scale",
     )
 
+    val rippleWave by pulseTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2000, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "fp_ripple_wave",
+    )
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -90,7 +102,7 @@ fun BiometricLockScreen(
             .testTag("biometric_lock_screen"),
         contentAlignment = Alignment.Center,
     ) {
-        // Matching crisp white geometric diamond lattice for unified brand identity
+        // Matching crisp white geometric diamond lattice + soft brand corner aura
         Canvas(modifier = Modifier.fillMaxSize()) {
             val cols = 5
             val tileW = size.width / cols
@@ -101,10 +113,10 @@ fun BiometricLockScreen(
                     val cx = c * tileW + if (r % 2 == 0) 0f else tileW * 0.5f
                     val cy = r * tileH * 0.65f
                     val shade = when ((r * 3 + c * 5 + 100) % 4) {
-                        0 -> Color(0xFFF3F6FA)
-                        1 -> Color(0xFFEBF1F8)
-                        2 -> Color(0xFFF8FAFC)
-                        else -> Color(0xFFF1F5F9)
+                        0 -> Color(0xFFF4F7FB)
+                        1 -> Color(0xFFEDF2FA)
+                        2 -> Color(0xFFF9FBFD)
+                        else -> Color(0xFFF1F5FA)
                     }
                     val diamond = Path().apply {
                         moveTo(cx, cy - tileH * 0.5f)
@@ -113,9 +125,27 @@ fun BiometricLockScreen(
                         lineTo(cx - tileW * 0.5f, cy)
                         close()
                     }
-                    drawPath(path = diamond, color = shade.copy(alpha = 0.68f))
+                    drawPath(path = diamond, color = shade.copy(alpha = 0.72f))
                 }
             }
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFF0047AB).copy(alpha = 0.08f), Color.Transparent),
+                    center = Offset(size.width * 0.16f, size.height * 0.14f),
+                    radius = size.minDimension * 0.62f,
+                ),
+                center = Offset(size.width * 0.16f, size.height * 0.14f),
+                radius = size.minDimension * 0.62f,
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFF059669).copy(alpha = 0.06f), Color.Transparent),
+                    center = Offset(size.width * 0.86f, size.height * 0.88f),
+                    radius = size.minDimension * 0.58f,
+                ),
+                center = Offset(size.width * 0.86f, size.height * 0.88f),
+                radius = size.minDimension * 0.58f,
+            )
         }
 
         Surface(
@@ -189,44 +219,61 @@ fun BiometricLockScreen(
 
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(104.dp)
-                        .scale(pulseScale)
-                        .clip(CircleShape)
-                        .background(
-                            Brush.radialGradient(
-                                colors = listOf(
-                                    Color(0xFFDBEAFE),
-                                    Color(0xFFEFF6FF),
-                                )
-                            )
-                        )
-                        .clickable {
-                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                            onUnlockClick()
-                        }
-                        .testTag("biometric_icon_button"),
+                    modifier = Modifier.size(126.dp),
                 ) {
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val center = Offset(size.width / 2f, size.height / 2f)
+                        val waveRadius = 38.dp.toPx() + (rippleWave * 24.dp.toPx())
+                        drawCircle(
+                            color = Color(0xFF0047AB).copy(alpha = (1f - rippleWave) * 0.28f),
+                            radius = waveRadius,
+                            center = center,
+                            style = Stroke(width = 2.dp.toPx()),
+                        )
+                    }
+
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(76.dp)
+                            .size(100.dp)
+                            .scale(pulseScale)
                             .clip(CircleShape)
                             .background(
-                                Brush.linearGradient(
+                                Brush.radialGradient(
                                     colors = listOf(
-                                        Color(0xFF1D4ED8),
-                                        Color(0xFF0047AB),
-                                    )
-                                )
-                            ),
+                                        Color(0xFFDBEAFE),
+                                        Color(0xFFEFF6FF),
+                                    ),
+                                ),
+                            )
+                            .clickable {
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                onUnlockClick()
+                            }
+                            .testTag("biometric_icon_button"),
                     ) {
-                        Icon(
-                            imageVector = Icons.Filled.Fingerprint,
-                            contentDescription = stringResource(R.string.biometric_cd_icon),
-                            tint = Color.White,
-                            modifier = Modifier.size(42.dp),
-                        )
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(74.dp)
+                                .shadow(elevation = 8.dp, shape = CircleShape)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(
+                                            Color(0xFF1D4ED8),
+                                            Color(0xFF0047AB),
+                                        ),
+                                    ),
+                                ),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Fingerprint,
+                                contentDescription = stringResource(R.string.biometric_cd_icon),
+                                tint = Color.White,
+                                modifier = Modifier.size(40.dp),
+                            )
+                        }
                     }
                 }
 
