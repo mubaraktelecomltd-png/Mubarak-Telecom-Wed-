@@ -92,7 +92,7 @@
     <string name="cd_brand_logo">Mubarak Telecom লোগো</string>
     <string name="splash_title">Mubarak Telecom</string>
     <string name="splash_subtitle">নিরাপদ লগইন ও রিয়েল-টাইম পুশ নোটিফিকেশন</string>
-    <string name="splash_badge">Android 7+</string>
+    <string name="splash_badge">নিরাপদ টেলিকম পোর্টাল</string>
 
     <!-- Biometric / Fingerprint Login -->
     <string name="biometric_prompt_title">ফিঙ্গারপ্রিন্ট যাচাই</string>

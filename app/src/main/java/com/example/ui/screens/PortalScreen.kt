@@ -352,8 +352,88 @@ fun injectWebViewCompatibilityFixes(webView: WebView, jsBridge: MubkJsBridge) {
                             'display: flex !important;' +
                             'align-items: center !important;' +
                             'justify-content: center !important;' +
+                            'padding: 20px !important;' +
                         '}' +
-                        '.modal-title { color: #0f172a !important; }';
+                        '.modal-title { color: #0f172a !important; }' +
+                        /* Crisp Balance Check Modal matching user reference */
+                        '#balanceModal .modal-card {' +
+                            'width: 100% !important;' +
+                            'max-width: 360px !important;' +
+                            'border-radius: 18px !important;' +
+                            'padding: 26px 22px 24px !important;' +
+                            'border: 2px solid #bfdbfe !important;' +
+                            'box-shadow: 0 22px 48px -12px rgba(15, 23, 42, 0.34) !important;' +
+                            'position: relative !important;' +
+                        '}' +
+                        '#balanceModal .modal-title {' +
+                            'color: #1d4ed8 !important;' +
+                            'font-size: 18px !important;' +
+                            'font-weight: 800 !important;' +
+                            'letter-spacing: -0.02em !important;' +
+                            'margin: 0 40px 20px 0 !important;' +
+                            'text-align: left !important;' +
+                        '}' +
+                        '#balanceModal .modal-close {' +
+                            'position: absolute !important;' +
+                            'top: 12px !important;' +
+                            'right: 12px !important;' +
+                            'width: 40px !important;' +
+                            'height: 40px !important;' +
+                            'border-radius: 50% !important;' +
+                            'border: 1.5px solid #cbd5e1 !important;' +
+                            'background: #f8fafc !important;' +
+                            'color: #475569 !important;' +
+                            'font-size: 24px !important;' +
+                            'line-height: 1 !important;' +
+                            'display: flex !important;' +
+                            'align-items: center !important;' +
+                            'justify-content: center !important;' +
+                            'cursor: pointer !important;' +
+                        '}' +
+                        '#balanceModal .radio-row {' +
+                            'display: flex !important;' +
+                            'flex-direction: row !important;' +
+                            'align-items: center !important;' +
+                            'justify-content: space-between !important;' +
+                            'gap: 10px !important;' +
+                            'margin: 8px 0 20px !important;' +
+                        '}' +
+                        '#balanceModal .radio-opt {' +
+                            'display: inline-flex !important;' +
+                            'align-items: center !important;' +
+                            'gap: 7px !important;' +
+                            'font-size: 14px !important;' +
+                            'font-weight: 700 !important;' +
+                            'color: #1e293b !important;' +
+                            'background: transparent !important;' +
+                            'border: 0 !important;' +
+                            'padding: 6px 4px !important;' +
+                        '}' +
+                        '#balanceModal .radio-opt input[type="radio"] {' +
+                            'width: 20px !important;' +
+                            'height: 20px !important;' +
+                            'accent-color: #e11d48 !important;' +
+                            'margin: 0 !important;' +
+                        '}' +
+                        '#balanceModal .result-box {' +
+                            'margin-bottom: 14px !important;' +
+                            'border-radius: 12px !important;' +
+                            'font-weight: 700 !important;' +
+                        '}' +
+                        '#balanceModal .btn-primary {' +
+                            'width: 100% !important;' +
+                            'height: 48px !important;' +
+                            'border: 0 !important;' +
+                            'border-radius: 10px !important;' +
+                            'background: linear-gradient(135deg, #1d4ed8 0%, #0047ab 100%) !important;' +
+                            'color: #ffffff !important;' +
+                            'font-size: 15px !important;' +
+                            'font-weight: 800 !important;' +
+                            'letter-spacing: 0.04em !important;' +
+                            'text-transform: uppercase !important;' +
+                            'box-shadow: 0 8px 18px -6px rgba(29, 78, 216, 0.5) !important;' +
+                        '}' +
+                        '#balanceModal .btn-primary:active { transform: scale(0.97) !important; }';
                     head.appendChild(style);
                 }
 

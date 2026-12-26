@@ -86,12 +86,12 @@ class MainActivity : FragmentActivity() {
 
                 LaunchedEffect(showSplash) {
                     val controller = WindowCompat.getInsetsController(window, window.decorView)
-                    controller.isAppearanceLightStatusBars = !showSplash
-                    controller.isAppearanceLightNavigationBars = !showSplash
+                    controller.isAppearanceLightStatusBars = true
+                    controller.isAppearanceLightNavigationBars = true
                 }
 
                 LaunchedEffect(Unit) {
-                    delay(8000L)
+                    delay(5500L)
                     showSplash = false
                 }
 
@@ -105,7 +105,7 @@ class MainActivity : FragmentActivity() {
                         visible = showSplash,
                         exit = fadeOut(animationSpec = tween(durationMillis = 420)),
                     ) {
-                        SplashScreen(durationMillis = 8000)
+                        SplashScreen()
                     }
                 }
             }
