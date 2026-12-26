@@ -810,29 +810,51 @@ fun injectWebViewCompatibilityFixes(
                     }, { passive: true });
                 }
 
-                // Auto-display unread admin login notice ONCE per login session
+                // Auto-display active login notice from notifications table ONCE per login session
                 if (!window.__MUBK_AUTO_NOTIF_CHECKED__) {
                     window.__MUBK_AUTO_NOTIF_CHECKED__ = true;
-                    setTimeout(function() {
+                    var tryShowLoginNotice = function(attemptsLeft) {
                         try {
                             if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('mubk_login_notice_shown') === '1') {
                                 return;
                             }
-                            if (document.body && document.body.classList.contains('pin-locked')) return;
+                            if (document.body && document.body.classList.contains('pin-locked')) {
+                                if (attemptsLeft > 0) {
+                                    setTimeout(function() { tryShowLoginNotice(attemptsLeft - 1); }, 800);
+                                }
+                                return;
+                            }
                             if (document.querySelector('.modal-backdrop.open, .notif-sheet-backdrop.open, .services-hub-backdrop.open')) return;
                             if (typeof adminNoticesList === 'undefined' || !Array.isArray(adminNoticesList) || adminNoticesList.length === 0) return;
+                            if (typeof openNotifModal !== 'function') return;
+
                             var readIds = (typeof getReadNoticeIds === 'function') ? getReadNoticeIds() : [];
-                            var hasUnread = adminNoticesList.some(function(n) {
-                                return readIds.indexOf(String(n.id)) === -1;
-                            });
-                            if (hasUnread && typeof openNotifModal === 'function') {
+                            var targetNotice = null;
+                            for (var idx = 0; idx < adminNoticesList.length; idx++) {
+                                var item = adminNoticesList[idx];
+                                if (item && readIds.indexOf(String(item.id)) === -1) {
+                                    targetNotice = item;
+                                    break;
+                                }
+                            }
+                            if (!targetNotice) {
+                                targetNotice = adminNoticesList[0];
+                            }
+
+                            if (targetNotice) {
                                 if (typeof sessionStorage !== 'undefined') {
                                     sessionStorage.setItem('mubk_login_notice_shown', '1');
                                 }
                                 openNotifModal();
+                                if (typeof openNoticeDetail === 'function' && targetNotice.id !== undefined) {
+                                    setTimeout(function() {
+                                        try { openNoticeDetail(targetNotice.id); } catch (e) {}
+                                    }, 120);
+                                }
                             }
                         } catch (err) {}
-                    }, 700);
+                    };
+                    setTimeout(function() { tryShowLoginNotice(12); }, 650);
                 }
 
                 if (!window.__MUBK_MODAL_OBSERVER__ && typeof MutationObserver !== 'undefined') {
@@ -952,25 +974,37 @@ fun dispatchFcmTokenToWebView(webView: WebView, jsBridge: MubkJsBridge) {
             }
             window.dispatchEvent(new CustomEvent('mubk:fcm-ready', { detail: payload }));
 
-            // Attach fcm_token to any /user/logout form so backend marks is_active = 0 on logout
+            // Attach fcm_token to every /logout form (static or dynamically created) so backend marks is_active = 0
+            function attachLogoutToken(form) {
+                if (!form || !form.querySelector) return;
+                var action = (form.getAttribute('action') || '').toLowerCase();
+                if (action.indexOf('/logout') === -1) return;
+                var existing = form.querySelector('input[name="fcm_token"]');
+                if (!existing) {
+                    existing = document.createElement('input');
+                    existing.type = 'hidden';
+                    existing.name = 'fcm_token';
+                    form.appendChild(existing);
+                }
+                existing.value = payload.fcm_token;
+            }
             try {
                 var forms = document.querySelectorAll('form[action*="/user/logout"], form[action$="/logout"]');
-                forms.forEach(function(form) {
-                    var existing = form.querySelector('input[name="fcm_token"]');
-                    if (!existing) {
-                        existing = document.createElement('input');
-                        existing.type = 'hidden';
-                        existing.name = 'fcm_token';
-                        form.appendChild(existing);
-                    }
-                    existing.value = payload.fcm_token;
-                });
+                forms.forEach(attachLogoutToken);
+                if (!window.__MUBK_LOGOUT_LISTENER_BOUND__) {
+                    window.__MUBK_LOGOUT_LISTENER_BOUND__ = true;
+                    document.addEventListener('submit', function(ev) {
+                        var form = ev && ev.target;
+                        if (!form || !form.getAttribute) return;
+                        var action = (form.getAttribute('action') || '').toLowerCase();
+                        if (action.indexOf('/logout') !== -1) {
+                            attachLogoutToken(form);
+                            window.__MUBK_TOKEN_SYNCED__ = null;
+                            try { sessionStorage.removeItem('mubk_login_notice_shown'); } catch (err) {}
+                        }
+                    }, true);
+                }
             } catch (e) {}
-
-            // Sync to MySQL fcm_tokens only after login AND notification permission is granted
-            if (!$permissionGranted) {
-                return;
-            }
 
             var path = window.location.pathname || '';
             var isPublicOrAuthPage =
@@ -985,7 +1019,21 @@ fun dispatchFcmTokenToWebView(webView: WebView, jsBridge: MubkJsBridge) {
                 path.indexOf('/uaer-apps') === 0 ||
                 path.indexOf('/app') === 0;
 
-            if (isPublicOrAuthPage || !path.startsWith('/user/')) return;
+            // Reset per-user client notice & token flags when on auth/login pages so next user re-binds cleanly
+            if (isPublicOrAuthPage) {
+                window.__MUBK_TOKEN_SYNCED__ = null;
+                if (path.indexOf('/user/login') === 0 || path === '/login' || path.indexOf('/user/register') === 0) {
+                    try { sessionStorage.removeItem('mubk_login_notice_shown'); } catch (err) {}
+                }
+                return;
+            }
+
+            // Sync to MySQL fcm_tokens only after login AND notification permission is granted
+            if (!$permissionGranted) {
+                return;
+            }
+
+            if (!path.startsWith('/user/')) return;
             if (window.__MUBK_TOKEN_SYNCED__ === payload.fcm_token) return;
             if (window.__MUBK_TOKEN_SYNC_IN_FLIGHT__) return;
 

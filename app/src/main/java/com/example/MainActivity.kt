@@ -418,14 +418,17 @@ private fun MubarakTelecomApp(
         }
     }
 
-    // Auto-reload cleanly and notify user when internet connection comes back
+    // Auto-reload cleanly and notify user when internet connection comes back (never auto-reload payment/callback pages)
     LaunchedEffect(isOnline, isSplashVisible) {
         if (!isOnline) {
             wasOffline = true
         } else if (wasOffline) {
             wasOffline = false
             viewModel.clearPageError()
-            webView.reload()
+            val activeUrl = webView.url ?: uiState.currentPageUrl
+            if (!PortalConfig.isPaymentGatewayUrl(activeUrl)) {
+                webView.reload()
+            }
             if (!isSplashVisible) {
                 snackbarHostState.showSnackbar(
                     context.getString(R.string.online_restored_text)
