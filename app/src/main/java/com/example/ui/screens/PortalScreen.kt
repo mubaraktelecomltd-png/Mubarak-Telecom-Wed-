@@ -11,6 +11,7 @@ import android.os.Build
 import android.util.Log
 import android.view.HapticFeedbackConstants
 import android.view.View
+import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -120,7 +121,7 @@ class MubkJsBridge(
     fun getAppVersion(): String = if (isAllowedOrigin) appVersion else ""
 
     @JavascriptInterface
-    fun isNativeApp(): Boolean = true
+    fun isNativeApp(): Boolean = isAllowedOrigin
 
     @JavascriptInterface
     fun isBiometricAvailable(): Boolean = isAllowedOrigin && isBiometricSupported
@@ -188,17 +189,150 @@ fun injectWebViewCompatibilityFixes(
     currentUrl: String? = null,
 ) {
     val targetUrl = currentUrl ?: webView.url
+    val isPaymentPage = PortalConfig.isPaymentGatewayUrl(targetUrl)
     val allowDashboardOverrides = jsBridge.isAllowedOrigin &&
         PortalConfig.isDashboardUiInjectionAllowed(targetUrl)
 
     if (!allowDashboardOverrides) {
-        // On payment gateways, checkouts, and all non-dashboard pages:
-        // ONLY remove any leftover dashboard stylesheet — zero blur/scroll/viewport mutations!
+        if (isPaymentPage) {
+            // Safe, minimal payment-page layout guard:
+            // - Removes any leftover dashboard CSS
+            // - Adds mobile viewport meta ONLY if missing (fixes desktop-width bKash/PGW pages)
+            // - Prevents html/body/iframe height collapse and top/bottom modal clipping
+            // - Never alters gateway colors, borders, inputs, buttons, or JS logic
+            val paymentSafeScript = """
+                (function() {
+                    try {
+                        var oldStyle = document.getElementById('mubk-webview-compat-style');
+                        if (oldStyle && oldStyle.parentNode) oldStyle.parentNode.removeChild(oldStyle);
+
+                        var head = document.head || document.getElementsByTagName('head')[0];
+                        if (head) {
+                            var vp = document.querySelector('meta[name="viewport"]');
+                            if (!vp) {
+                                vp = document.createElement('meta');
+                                vp.name = 'viewport';
+                                vp.content = 'width=device-width, initial-scale=1.0, maximum-scale=5.0, user-scalable=yes';
+                                head.appendChild(vp);
+                            }
+                            if (!document.getElementById('mubk-payment-safe-style')) {
+                                var pStyle = document.createElement('style');
+                                pStyle.id = 'mubk-payment-safe-style';
+                                pStyle.textContent =
+                                    'html, body {' +
+                                        'width: 100% !important;' +
+                                        'min-height: 100vh !important;' +
+                                        'min-height: 100dvh !important;' +
+                                        'height: auto !important;' +
+                                        'margin: 0 !important;' +
+                                        'overflow-y: auto !important;' +
+                                        'overflow-x: auto !important;' +
+                                        '-webkit-overflow-scrolling: touch !important;' +
+                                    '}' +
+                                    'input, textarea, select, [contenteditable="true"] {' +
+                                        '-webkit-user-select: text !important;' +
+                                        'user-select: text !important;' +
+                                    '}';
+                                head.appendChild(pStyle);
+                            }
+                        }
+
+                        var vh = Math.max(window.innerHeight || 0, document.documentElement ? document.documentElement.clientHeight : 0);
+
+                        // 1. Expand any vertically collapsed payment iframe (e.g., default 150px iframe height)
+                        var iframes = document.querySelectorAll('iframe');
+                        for (var i = 0; i < iframes.length; i++) {
+                            var fr = iframes[i];
+                            var fRect = fr.getBoundingClientRect();
+                            var src = (fr.getAttribute('src') || '').toLowerCase();
+                            var looksLikePayment = (
+                                iframes.length === 1 ||
+                                src.indexOf('bka') !== -1 ||
+                                src.indexOf('pay') !== -1 ||
+                                src.indexOf('nagad') !== -1 ||
+                                src.indexOf('rocket') !== -1 ||
+                                src.indexOf('checkout') !== -1 ||
+                                src.indexOf('invoice') !== -1
+                            );
+                            if (looksLikePayment && fRect.width > 120 && fRect.height > 0 && fRect.height < 420) {
+                                fr.style.setProperty('width', '100%', 'important');
+                                fr.style.setProperty('min-height', (vh > 320 ? vh + 'px' : '100vh'), 'important');
+                                fr.style.setProperty('height', (vh > 320 ? vh + 'px' : '100vh'), 'important');
+                                fr.style.setProperty('max-height', 'none', 'important');
+                                fr.style.setProperty('display', 'block', 'important');
+                                fr.style.setProperty('border', '0', 'important');
+                            }
+                        }
+
+                        // 2. Un-clip any collapsed overflow:hidden wrapper slicing a payment dialog
+                        var candidates = document.querySelectorAll('div, section, main, form');
+                        for (var j = 0; j < candidates.length; j++) {
+                            var el = candidates[j];
+                            if (el.children.length === 0) continue;
+                            var cs = window.getComputedStyle(el);
+                            if (!cs) continue;
+                            var r = el.getBoundingClientRect();
+                            if ((cs.overflow === 'hidden' || cs.overflowY === 'hidden') &&
+                                r.height > 0 && r.height < 280 &&
+                                el.scrollHeight > r.height + 24 &&
+                                r.width > (window.innerWidth || 300) * 0.6) {
+                                el.style.setProperty('overflow', 'visible', 'important');
+                                el.style.setProperty('overflow-y', 'auto', 'important');
+                                el.style.setProperty('height', 'auto', 'important');
+                                el.style.setProperty('max-height', 'none', 'important');
+                            }
+                        }
+
+                        // 3. Rescue any fixed/absolute payment modal pushed above the top of the screen
+                        var overlays = document.querySelectorAll('div, section, main, form');
+                        for (var k = 0; k < overlays.length; k++) {
+                            var box = overlays[k];
+                            var bcs = window.getComputedStyle(box);
+                            if (!bcs) continue;
+                            if (bcs.position !== 'fixed' && bcs.position !== 'absolute') continue;
+                            var br = box.getBoundingClientRect();
+                            if (br.width < 180 || br.height < 80) continue;
+                            // Skip full-viewport backdrops themselves
+                            if (br.top >= -4 && br.bottom >= vh - 8 && br.width >= (window.innerWidth || 300) * 0.9) {
+                                continue;
+                            }
+                            if (br.top < -8 && vh > 320) {
+                                box.style.setProperty('top', '16px', 'important');
+                                box.style.setProperty('bottom', 'auto', 'important');
+                                box.style.setProperty('margin-top', '0', 'important');
+                                box.style.setProperty('max-height', (vh - 32) + 'px', 'important');
+                                box.style.setProperty('overflow-y', 'auto', 'important');
+                                if (bcs.transform && bcs.transform !== 'none') {
+                                    var isXCentered = bcs.left && bcs.left !== '0px' && bcs.left !== 'auto';
+                                    box.style.setProperty('transform', isXCentered ? 'translateX(-50%)' : 'none', 'important');
+                                }
+                            }
+                        }
+
+                        // 4. Scroll cleanly to top once if no input is focused
+                        var active = document.activeElement;
+                        var isTyping = active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT');
+                        if (!isTyping && (window.scrollY > 0 || (document.documentElement && document.documentElement.scrollTop > 0))) {
+                            window.scrollTo(0, 0);
+                        }
+                    } catch (e) {}
+                })();
+            """.trimIndent()
+            webView.post {
+                runCatching { webView.evaluateJavascript(paymentSafeScript, null) }
+            }
+            return
+        }
+
+        // On non-dashboard, non-payment pages (login, PIN, inner forms):
+        // Remove any injected stylesheets so pages stay 100% untouched.
         val cleanupScript = """
             (function() {
                 try {
                     var oldStyle = document.getElementById('mubk-webview-compat-style');
                     if (oldStyle && oldStyle.parentNode) oldStyle.parentNode.removeChild(oldStyle);
+                    var oldPayStyle = document.getElementById('mubk-payment-safe-style');
+                    if (oldPayStyle && oldPayStyle.parentNode) oldPayStyle.parentNode.removeChild(oldPayStyle);
                 } catch (e) {}
             })();
         """.trimIndent()
@@ -211,6 +345,9 @@ fun injectWebViewCompatibilityFixes(
     val script = """
         (function() {
             try {
+                var oldPayStyle = document.getElementById('mubk-payment-safe-style');
+                if (oldPayStyle && oldPayStyle.parentNode) oldPayStyle.parentNode.removeChild(oldPayStyle);
+
                 var head = document.head || document.getElementsByTagName('head')[0];
                 if (!head) return;
 
@@ -959,6 +1096,10 @@ fun createConfiguredWebView(
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
     }
+    webView.layoutParams = ViewGroup.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.MATCH_PARENT,
+    )
     webView.setBackgroundColor(Color.WHITE)
     webView.isVerticalScrollBarEnabled = false
     webView.isHorizontalScrollBarEnabled = false
@@ -992,7 +1133,7 @@ fun createConfiguredWebView(
         allowContentAccess = false
         mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
         useWideViewPort = true
-        loadWithOverviewMode = false
+        loadWithOverviewMode = true
         setSupportZoom(true)
         builtInZoomControls = true
         displayZoomControls = false
@@ -1035,19 +1176,37 @@ fun createConfiguredWebView(
             val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
             // Route payment gateway window.open() / target="_blank" popups inside the SAME in-app WebView
             val tempWebView = WebView(hostWebView.context)
+            var handled = false
+            fun redirectToHostAndDestroy(popupView: WebView?, rawUrl: String?) {
+                if (handled || rawUrl.isNullOrBlank() || rawUrl == "about:blank") return
+                handled = true
+                if (PortalConfig.isAllowedInAppPaymentUrl(rawUrl)) {
+                    hostWebView.post { hostWebView.loadUrl(rawUrl) }
+                } else if (PortalConfig.isSafeExternalUrl(rawUrl)) {
+                    runCatching { Uri.parse(rawUrl) }.getOrNull()?.let { onOpenExternalLink(it) }
+                }
+                popupView?.post {
+                    runCatching {
+                        popupView.stopLoading()
+                        popupView.destroy()
+                    }
+                }
+            }
             tempWebView.webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(
                     popupView: WebView?,
                     request: WebResourceRequest?,
                 ): Boolean {
-                    val popupUrl = request?.url?.toString() ?: return true
-                    if (PortalConfig.isAllowedInAppPaymentUrl(popupUrl)) {
-                        hostWebView.loadUrl(popupUrl)
-                    } else if (PortalConfig.isSafeExternalUrl(popupUrl)) {
-                        onOpenExternalLink(request.url)
-                    }
-                    runCatching { popupView?.destroy() }
+                    redirectToHostAndDestroy(popupView, request?.url?.toString())
                     return true
+                }
+
+                override fun onPageStarted(
+                    popupView: WebView?,
+                    url: String?,
+                    favicon: Bitmap?,
+                ) {
+                    redirectToHostAndDestroy(popupView, url)
                 }
             }
             transport.webView = tempWebView
@@ -1102,7 +1261,6 @@ fun createConfiguredWebView(
                 hideSoftKeyboard(view)
             }
             view?.settings?.apply {
-                loadWithOverviewMode = !isPaymentPage && PortalConfig.isDashboardUiInjectionAllowed(currentUrl)
                 setSupportZoom(isPaymentPage || !PortalConfig.isDashboardUiInjectionAllowed(currentUrl))
             }
             onPageStarted(currentUrl)
@@ -1131,7 +1289,19 @@ fun createConfiguredWebView(
             )
             if (view != null) {
                 injectWebViewCompatibilityFixes(view, jsBridge, currentUrl)
-                if (!isPaymentPage) {
+                if (isPaymentPage) {
+                    // Re-check after AJAX/JS-mounted payment dialogs (e.g. bKash checkout) finish rendering
+                    view.postDelayed({
+                        if (PortalConfig.isPaymentGatewayUrl(view.url)) {
+                            injectWebViewCompatibilityFixes(view, jsBridge, view.url)
+                        }
+                    }, 350L)
+                    view.postDelayed({
+                        if (PortalConfig.isPaymentGatewayUrl(view.url)) {
+                            injectWebViewCompatibilityFixes(view, jsBridge, view.url)
+                        }
+                    }, 1100L)
+                } else {
                     dispatchBiometricStatusToWebView(view, jsBridge)
                     dispatchFcmTokenToWebView(view, jsBridge)
                 }
@@ -1178,18 +1348,22 @@ fun PortalScreen(
 ) {
     val isPaymentPage = PortalConfig.isPaymentGatewayUrl(uiState.currentPageUrl)
 
-    // Ensure WebView re-computes viewport height cleanly whenever the payment bar shows/hides
+    // Ensure WebView re-computes viewport height cleanly once whenever the payment bar shows/hides
     LaunchedEffect(isPaymentPage, webView) {
-        webView.post { webView.requestLayout() }
+        webView.post {
+            webView.requestLayout()
+            webView.invalidate()
+        }
     }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Minimal in-app payment bar (keeps the entire payment checkout inside the app)
-            AnimatedVisibility(visible = isPaymentPage) {
+            // Instant (non-animated) payment bar avoids mid-animation WebView compositor clip bugs
+            if (isPaymentPage) {
                 Surface(
                     color = ComposeColor.White,
-                    shadowElevation = 4.dp,
+                    shadowElevation = 3.dp,
+                    border = BorderStroke(0.5.dp, ComposeColor(0xFFE2E8F0)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("payment_gateway_bar"),
@@ -1197,7 +1371,7 @@ fun PortalScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(50.dp)
+                            .height(52.dp)
                             .padding(horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -1219,20 +1393,31 @@ fun PortalScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center,
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Lock,
-                                contentDescription = null,
-                                tint = ComposeColor(0xFF059669),
-                                modifier = Modifier.size(15.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = stringResource(R.string.payment_bar_title),
-                                style = MaterialTheme.typography.labelLarge.copy(
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                color = ComposeColor(0xFF0F172A),
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = ComposeColor(0xFFECFDF5),
+                                border = BorderStroke(1.dp, ComposeColor(0xFFA7F3D0)),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Lock,
+                                        contentDescription = null,
+                                        tint = ComposeColor(0xFF059669),
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.payment_bar_title),
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = FontWeight.Bold,
+                                        ),
+                                        color = ComposeColor(0xFF065F46),
+                                    )
+                                }
+                            }
                         }
 
                         IconButton(
@@ -1251,7 +1436,14 @@ fun PortalScreen(
 
             key(webView) {
                 AndroidView(
-                    factory = { webView },
+                    factory = {
+                        webView.apply {
+                            layoutParams = ViewGroup.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                                ViewGroup.LayoutParams.MATCH_PARENT,
+                            )
+                        }
+                    },
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth()

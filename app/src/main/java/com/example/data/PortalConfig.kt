@@ -93,12 +93,16 @@ object PortalConfig {
             "/payment", "/pay/", "/mpay", "/pg/", "/checkout", "/gateway", "/pgw",
             "/bkash", "/nagad", "/rocket", "/upay",
             "/mubarak-pay", "/mubarakpay", "/autopay", "/auto-pay",
-            "/invoice/", "/execute-payment", "/verify-payment", "/callback",
+            "/invoice/", "/execute-payment", "/execute_payment", "/execute_pa",
+            "/verify-payment", "/verify_payment", "/create-payment", "/create_payment",
+            "/api/execute", "/api/payment", "/api/pay", "/callback",
             "/trx", "/deposit", "/uddoktapay", "/piprapay", "/shurjopay", "/sslcommerz", "/aamarpay",
         )
         if (paymentPathTokens.any { path.contains(it) } || path == "/pay") return true
 
-        return query.contains("paymentid=") || query.contains("invoice_id=") || query.contains("checkout")
+        return query.contains("paymentid=") || query.contains("payment_id=") ||
+            query.contains("invoice_id=") || query.contains("checkout") ||
+            query.contains("trxid=") || query.contains("token=") && path.contains("pay")
     }
 
     /**

@@ -166,12 +166,20 @@ fun BiometricLockScreen(
             ) {
                 Box(
                     modifier = Modifier
-                        .size(86.dp)
-                        .shadow(elevation = 8.dp, shape = CircleShape)
+                        .size(92.dp)
+                        .shadow(
+                            elevation = 12.dp,
+                            shape = CircleShape,
+                            ambientColor = Color(0xFF0047AB).copy(alpha = 0.20f),
+                            spotColor = Color(0xFF0047AB).copy(alpha = 0.26f),
+                        )
                         .clip(CircleShape)
                         .background(Color.White)
                         .border(1.5.dp, Color(0xFFE2E8F0), CircleShape)
-                        .padding(10.dp),
+                        .padding(4.dp)
+                        .clip(CircleShape)
+                        .border(1.dp, Color(0xFFDBEAFE), CircleShape)
+                        .padding(8.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     AsyncImage(

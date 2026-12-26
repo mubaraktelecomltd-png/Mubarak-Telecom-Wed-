@@ -91,13 +91,16 @@ fun SplashScreen(
         null
     }
 
-    // Flagship staggered entrance choreography
-    val logoEntranceScale = remember { Animatable(0.76f) }
+    // Executive staggered entrance choreography
+    val logoEntranceScale = remember { Animatable(0.72f) }
     val logoEntranceAlpha = remember { Animatable(0f) }
     val titleAlpha = remember { Animatable(0f) }
-    val titleSlideY = remember { Animatable(24f) }
+    val titleSlideY = remember { Animatable(28f) }
+    val titleTracking = remember { Animatable(2.8f) }
     val refreshAlpha = remember { Animatable(0f) }
-    val refreshScale = remember { Animatable(0.84f) }
+    val refreshScale = remember { Animatable(0.80f) }
+    val tapPulseScale = remember { Animatable(1f) }
+    val tapSpinBoost = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
         launch {
@@ -112,14 +115,17 @@ fun SplashScreen(
                 ),
             )
         }
-        delay(160L)
+        delay(140L)
         launch {
             titleAlpha.animateTo(1f, animationSpec = tween(480, easing = FastOutSlowInEasing))
         }
         launch {
-            titleSlideY.animateTo(0f, animationSpec = tween(520, easing = FastOutSlowInEasing))
+            titleSlideY.animateTo(0f, animationSpec = tween(560, easing = FastOutSlowInEasing))
         }
-        delay(180L)
+        launch {
+            titleTracking.animateTo(0.55f, animationSpec = tween(680, easing = FastOutSlowInEasing))
+        }
+        delay(170L)
         launch {
             refreshAlpha.animateTo(1f, animationSpec = tween(420, easing = FastOutSlowInEasing))
         }
@@ -134,13 +140,13 @@ fun SplashScreen(
         }
     }
 
-    val infiniteTransition = rememberInfiniteTransition(label = "splash_premium_anim")
+    val infiniteTransition = rememberInfiniteTransition(label = "splash_executive_anim")
 
     val breathingScale by infiniteTransition.animateFloat(
         initialValue = 0.985f,
-        targetValue = 1.022f,
+        targetValue = 1.024f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 2000, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "logo_breathing",
@@ -156,14 +162,24 @@ fun SplashScreen(
         label = "outer_orbit_rotation",
     )
 
-    val reverseAuraRotation by infiniteTransition.animateFloat(
+    val slowOrbitRotation by infiniteTransition.animateFloat(
         initialValue = 360f,
         targetValue = 0f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 7200, easing = LinearEasing),
+            animation = tween(durationMillis = 12000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
-        label = "reverse_orbit_rotation",
+        label = "slow_orbit_rotation",
+    )
+
+    val midHaloRotation by infiniteTransition.animateFloat(
+        initialValue = 360f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 6200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "mid_halo_rotation",
     )
 
     val iconAmbientRotation by infiniteTransition.animateFloat(
@@ -180,44 +196,51 @@ fun SplashScreen(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 2800, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "ambient_wave",
     )
 
-    val tapSpinBoost = remember { Animatable(0f) }
-
-    // Luxury animated multi-stop shimmer gradient across "Mubarak Telecom"
     val titleShift by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2400, easing = LinearEasing),
+            animation = tween(durationMillis = 2600, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "title_shimmer",
     )
 
+    val sheenShift by infiniteTransition.animateFloat(
+        initialValue = -0.6f,
+        targetValue = 1.6f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3200, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "medallion_sheen",
+    )
+
     val titleBrush = Brush.linearGradient(
         colors = listOf(
-            Color(0xFF003B95), // Royal Navy
-            Color(0xFF0066CC), // Vivid Sapphire
+            Color(0xFF002E7A), // Deep Royal Navy
+            Color(0xFF0057D9), // Vivid Sapphire
             Color(0xFF0891B2), // Crisp Cyan
             Color(0xFF059669), // Emerald
-            Color(0xFF0047AB), // Deep Blue
+            Color(0xFF0047AB), // Brand Blue
         ),
-        start = Offset(x = -260f + (titleShift * 420f), y = 0f),
-        end = Offset(x = 520f + (titleShift * 420f), y = 110f),
+        start = Offset(x = -280f + (titleShift * 440f), y = 0f),
+        end = Offset(x = 540f + (titleShift * 440f), y = 120f),
     )
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.White)
+            .background(Color(0xFFFCFDFF))
             .testTag("splash_screen"),
     ) {
-        // Architectural white diamond lattice + soft ambient brand aura behind the logo
+        // Pearlescent architectural diamond lattice + soft ambient aura + faint watermark orbits
         Canvas(modifier = Modifier.fillMaxSize()) {
             val cols = 5
             val tileW = size.width / cols
@@ -229,10 +252,10 @@ fun SplashScreen(
                     val cx = c * tileW + if (r % 2 == 0) 0f else tileW * 0.5f
                     val cy = r * tileH * 0.65f
                     val shade = when ((r * 3 + c * 5 + 100) % 4) {
-                        0 -> Color(0xFFF4F7FB)
-                        1 -> Color(0xFFEDF2FA)
-                        2 -> Color(0xFFF9FBFD)
-                        else -> Color(0xFFF1F5FA)
+                        0 -> Color(0xFFF3F6FB)
+                        1 -> Color(0xFFECF2FA)
+                        2 -> Color(0xFFF8FAFD)
+                        else -> Color(0xFFF0F4FA)
                     }
                     val diamond = Path().apply {
                         moveTo(cx, cy - tileH * 0.5f)
@@ -241,48 +264,57 @@ fun SplashScreen(
                         lineTo(cx - tileW * 0.5f, cy)
                         close()
                     }
-                    drawPath(path = diamond, color = shade.copy(alpha = 0.78f))
+                    drawPath(path = diamond, color = shade.copy(alpha = 0.75f))
                 }
             }
 
-            // Soft luxury corner glows (very subtle, clean white canvas)
+            // Whisper-soft ambient corner glows
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xFF0047AB).copy(alpha = 0.08f),
-                        Color.Transparent,
-                    ),
-                    center = Offset(size.width * 0.14f, size.height * 0.12f),
-                    radius = size.minDimension * 0.65f,
+                    colors = listOf(Color(0xFF0047AB).copy(alpha = 0.095f), Color.Transparent),
+                    center = Offset(size.width * 0.10f, size.height * 0.10f),
+                    radius = size.minDimension * 0.70f,
                 ),
-                center = Offset(size.width * 0.14f, size.height * 0.12f),
-                radius = size.minDimension * 0.65f,
+                center = Offset(size.width * 0.10f, size.height * 0.10f),
+                radius = size.minDimension * 0.70f,
             )
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xFF059669).copy(alpha = 0.065f),
-                        Color.Transparent,
-                    ),
-                    center = Offset(size.width * 0.88f, size.height * 0.86f),
-                    radius = size.minDimension * 0.62f,
+                    colors = listOf(Color(0xFF059669).copy(alpha = 0.075f), Color.Transparent),
+                    center = Offset(size.width * 0.92f, size.height * 0.88f),
+                    radius = size.minDimension * 0.66f,
                 ),
-                center = Offset(size.width * 0.88f, size.height * 0.86f),
-                radius = size.minDimension * 0.62f,
+                center = Offset(size.width * 0.92f, size.height * 0.88f),
+                radius = size.minDimension * 0.66f,
             )
 
-            // Crisp luminous white focus behind logo and title
+            // Faint concentric architectural backdrop rings
+            val focalCenter = Offset(size.width * 0.5f, size.height * 0.45f)
+            drawCircle(
+                color = Color(0xFF0047AB).copy(alpha = 0.035f),
+                radius = size.minDimension * 0.44f,
+                center = focalCenter,
+                style = Stroke(width = 1.dp.toPx()),
+            )
+            drawCircle(
+                color = Color(0xFF059669).copy(alpha = 0.03f),
+                radius = size.minDimension * 0.62f,
+                center = focalCenter,
+                style = Stroke(width = 1.dp.toPx()),
+            )
+
+            // Luminous white center focus behind the emblem and brand name
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
                         Color.White.copy(alpha = 0.96f),
                         Color.White.copy(alpha = 0.0f),
                     ),
-                    center = Offset(size.width * 0.5f, size.height * 0.46f),
-                    radius = size.minDimension * 0.66f,
+                    center = focalCenter,
+                    radius = size.minDimension * 0.64f,
                 ),
-                center = Offset(size.width * 0.5f, size.height * 0.46f),
-                radius = size.minDimension * 0.66f,
+                center = focalCenter,
+                radius = size.minDimension * 0.64f,
             )
         }
 
@@ -294,57 +326,77 @@ fun SplashScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            // Premium multi-layer orbital logo medallion
+            // Sculpted triple-layer orbital logo medallion
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(226.dp)
+                    .size(238.dp)
                     .alpha(logoEntranceAlpha.value)
                     .scale(logoEntranceScale.value),
             ) {
-                // Soft expanding ripple aura
+                // Soft expanding ripple + precision outer compass ticks
                 Canvas(modifier = Modifier.fillMaxSize()) {
                     val center = Offset(size.width / 2f, size.height / 2f)
-                    val baseRadius = 82.dp.toPx()
-                    val waveRadius = baseRadius + (ambientWave * 30.dp.toPx())
-                    val waveAlpha = (1f - ambientWave) * 0.22f
+                    val waveRadius = 84.dp.toPx() + (ambientWave * 33.dp.toPx())
+                    val waveAlpha = (1f - ambientWave) * 0.24f
                     drawCircle(
                         color = Color(0xFF0066CC).copy(alpha = waveAlpha),
                         radius = waveRadius,
                         center = center,
-                        style = Stroke(width = 1.6.dp.toPx()),
+                        style = Stroke(width = 1.5.dp.toPx()),
                     )
 
-                    // Subtle static outer hairline orbit
-                    drawCircle(
-                        color = Color(0xFFDBEAFE),
-                        radius = 96.dp.toPx(),
-                        center = center,
-                        style = Stroke(width = 1.dp.toPx()),
-                    )
+                    val tickRadiusOuter = 109.dp.toPx()
+                    val tickRadiusInner = 104.dp.toPx()
+                    rotate(degrees = slowOrbitRotation) {
+                        for (i in 0 until 24) {
+                            val angle = i * (360f / 24f) * (PI / 180.0)
+                            val isMajor = i % 6 == 0
+                            val rIn = if (isMajor) tickRadiusInner - 2.dp.toPx() else tickRadiusInner
+                            val start = Offset(
+                                center.x + (cos(angle) * rIn).toFloat(),
+                                center.y + (sin(angle) * rIn).toFloat(),
+                            )
+                            val end = Offset(
+                                center.x + (cos(angle) * tickRadiusOuter).toFloat(),
+                                center.y + (sin(angle) * tickRadiusOuter).toFloat(),
+                            )
+                            drawLine(
+                                color = if (isMajor) {
+                                    Color(0xFF60A5FA).copy(alpha = 0.65f)
+                                } else {
+                                    Color(0xFFCBD5E1).copy(alpha = 0.55f)
+                                },
+                                start = start,
+                                end = end,
+                                strokeWidth = if (isMajor) 2.dp.toPx() else 1.2.dp.toPx(),
+                                cap = StrokeCap.Round,
+                            )
+                        }
+                    }
                 }
 
-                // Counter-rotating soft dashed inner halo
-                Canvas(modifier = Modifier.size(196.dp)) {
-                    rotate(degrees = reverseAuraRotation) {
+                // Counter-rotating soft dual pastel arcs
+                Canvas(modifier = Modifier.size(198.dp)) {
+                    rotate(degrees = midHaloRotation) {
                         drawArc(
-                            color = Color(0xFF93C5FD).copy(alpha = 0.55f),
+                            color = Color(0xFF93C5FD).copy(alpha = 0.58f),
                             startAngle = 0f,
-                            sweepAngle = 110f,
+                            sweepAngle = 105f,
                             useCenter = false,
-                            style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round),
+                            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round),
                         )
                         drawArc(
-                            color = Color(0xFF6EE7B7).copy(alpha = 0.55f),
+                            color = Color(0xFF6EE7B7).copy(alpha = 0.62f),
                             startAngle = 180f,
-                            sweepAngle = 110f,
+                            sweepAngle = 105f,
                             useCenter = false,
-                            style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round),
+                            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round),
                         )
                     }
                 }
 
-                // Primary rotating gradient arc + glowing orbiting dot node
+                // Vibrant rotating gradient orbit arc + dual glowing orbiting nodes
                 Canvas(modifier = Modifier.size(182.dp)) {
                     val strokePx = 3.6.dp.toPx()
                     val radius = (size.minDimension - strokePx) / 2f
@@ -355,52 +407,67 @@ fun SplashScreen(
                             brush = Brush.sweepGradient(
                                 colors = listOf(
                                     Color.Transparent,
-                                    Color(0xFF059669).copy(alpha = 0.65f),
+                                    Color(0xFF059669).copy(alpha = 0.72f),
                                     Color(0xFF06B6D4),
                                     Color(0xFF0047AB),
                                 ),
                             ),
                             startAngle = 0f,
-                            sweepAngle = 310f,
+                            sweepAngle = 315f,
                             useCenter = false,
                             style = Stroke(width = strokePx, cap = StrokeCap.Round),
                         )
                     }
 
-                    val rad = (outerRingRotation - 50f) * (PI / 180.0)
-                    val dotX = center.x + (cos(rad) * radius).toFloat()
-                    val dotY = center.y + (sin(rad) * radius).toFloat()
+                    // Primary sapphire orbiting node
+                    val radA = (outerRingRotation - 45f) * (PI / 180.0)
+                    val dotAX = center.x + (cos(radA) * radius).toFloat()
+                    val dotAY = center.y + (sin(radA) * radius).toFloat()
                     drawCircle(
-                        color = Color(0xFF0047AB).copy(alpha = 0.25f),
-                        radius = 7.dp.toPx(),
-                        center = Offset(dotX, dotY),
+                        color = Color(0xFF0047AB).copy(alpha = 0.24f),
+                        radius = 7.5.dp.toPx(),
+                        center = Offset(dotAX, dotAY),
                     )
                     drawCircle(
                         color = Color(0xFF0047AB),
-                        radius = 3.8.dp.toPx(),
-                        center = Offset(dotX, dotY),
+                        radius = 3.9.dp.toPx(),
+                        center = Offset(dotAX, dotAY),
+                    )
+
+                    // Secondary emerald trailing node
+                    val radB = (outerRingRotation + 155f) * (PI / 180.0)
+                    val dotBX = center.x + (cos(radB) * radius).toFloat()
+                    val dotBY = center.y + (sin(radB) * radius).toFloat()
+                    drawCircle(
+                        color = Color(0xFF10B981).copy(alpha = 0.24f),
+                        radius = 5.5.dp.toPx(),
+                        center = Offset(dotBX, dotBY),
+                    )
+                    drawCircle(
+                        color = Color(0xFF059669),
+                        radius = 2.8.dp.toPx(),
+                        center = Offset(dotBX, dotBY),
                     )
                 }
 
-                // Porcelain circular logo medallion
+                // Double-bezel crystal porcelain logo medallion with soft sheen sweep
                 Box(
                     modifier = Modifier
                         .size(156.dp)
                         .scale(breathingScale)
                         .shadow(
-                            elevation = 20.dp,
+                            elevation = 22.dp,
                             shape = CircleShape,
-                            ambientColor = Color(0xFF0047AB).copy(alpha = 0.22f),
-                            spotColor = Color(0xFF0047AB).copy(alpha = 0.30f),
+                            ambientColor = Color(0xFF0047AB).copy(alpha = 0.24f),
+                            spotColor = Color(0xFF0047AB).copy(alpha = 0.32f),
                         )
                         .clip(CircleShape)
                         .background(Color.White)
-                        .border(
-                            width = 2.dp,
-                            color = Color(0xFFE2E8F0),
-                            shape = CircleShape,
-                        )
-                        .padding(14.dp),
+                        .border(width = 2.dp, color = Color(0xFFE2E8F0), shape = CircleShape)
+                        .padding(5.dp)
+                        .clip(CircleShape)
+                        .border(width = 1.dp, color = Color(0xFFDBEAFE), shape = CircleShape)
+                        .padding(10.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     AsyncImage(
@@ -413,19 +480,36 @@ fun SplashScreen(
                             .fillMaxSize()
                             .clip(CircleShape),
                     )
+
+                    // Subtle moving glass specular glint across the logo surface
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val xStart = size.width * (sheenShift - 0.35f)
+                        val xEnd = size.width * (sheenShift + 0.35f)
+                        drawCircle(
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    Color.White.copy(alpha = 0.36f),
+                                    Color.Transparent,
+                                ),
+                                start = Offset(xStart, 0f),
+                                end = Offset(xEnd, size.height),
+                            ),
+                        )
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(26.dp))
 
-            // Luxury animated gradient brand title (no extra subtitle or bottom pill)
+            // Executive animated gradient brand title (zero extra text or bottom badge)
             Text(
                 text = stringResource(R.string.splash_title),
                 style = TextStyle(
                     brush = titleBrush,
-                    fontSize = 33.sp,
+                    fontSize = 34.sp,
                     fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 0.6.sp,
+                    letterSpacing = titleTracking.value.sp,
                     fontFamily = MaterialTheme.typography.headlineMedium.fontFamily,
                 ),
                 textAlign = TextAlign.Center,
@@ -434,29 +518,30 @@ fun SplashScreen(
                     .offset { IntOffset(0, titleSlideY.value.roundToInt()) },
             )
 
-            Spacer(modifier = Modifier.height(46.dp))
+            Spacer(modifier = Modifier.height(48.dp))
 
-            // Signature circular rotating refresh medallion (tap to reload & open immediately)
+            // Sculpted circular rotating refresh medallion (tap to reload & open immediately)
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(72.dp)
+                    .size(78.dp)
                     .alpha(refreshAlpha.value)
-                    .scale(refreshScale.value),
+                    .scale(refreshScale.value * tapPulseScale.value),
             ) {
                 Canvas(modifier = Modifier.fillMaxSize()) {
-                    val strokePx = 2.dp.toPx()
-                    rotate(degrees = reverseAuraRotation * 1.4f) {
+                    val strokePx = 2.2.dp.toPx()
+                    rotate(degrees = midHaloRotation * 1.45f) {
                         drawArc(
                             brush = Brush.sweepGradient(
                                 colors = listOf(
                                     Color.Transparent,
-                                    Color(0xFF06B6D4).copy(alpha = 0.55f),
-                                    Color(0xFF0047AB).copy(alpha = 0.78f),
+                                    Color(0xFF10B981).copy(alpha = 0.55f),
+                                    Color(0xFF06B6D4).copy(alpha = 0.72f),
+                                    Color(0xFF0047AB).copy(alpha = 0.88f),
                                 ),
                             ),
                             startAngle = 0f,
-                            sweepAngle = 220f,
+                            sweepAngle = 240f,
                             useCenter = false,
                             style = Stroke(width = strokePx, cap = StrokeCap.Round),
                         )
@@ -465,12 +550,12 @@ fun SplashScreen(
 
                 Surface(
                     modifier = Modifier
-                        .size(58.dp)
+                        .size(60.dp)
                         .shadow(
-                            elevation = 12.dp,
+                            elevation = 14.dp,
                             shape = CircleShape,
-                            ambientColor = Color(0xFF0047AB).copy(alpha = 0.20f),
-                            spotColor = Color(0xFF0047AB).copy(alpha = 0.26f),
+                            ambientColor = Color(0xFF0047AB).copy(alpha = 0.22f),
+                            spotColor = Color(0xFF0047AB).copy(alpha = 0.28f),
                         )
                         .clip(CircleShape)
                         .clickable(
@@ -480,6 +565,16 @@ fun SplashScreen(
                             onClick = {
                                 view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                                 scope.launch {
+                                    launch {
+                                        tapPulseScale.animateTo(0.89f, tween(90))
+                                        tapPulseScale.animateTo(
+                                            1f,
+                                            spring(
+                                                dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                stiffness = Spring.StiffnessMedium,
+                                            ),
+                                        )
+                                    }
                                     tapSpinBoost.animateTo(
                                         targetValue = tapSpinBoost.value + 360f,
                                         animationSpec = tween(
@@ -502,7 +597,7 @@ fun SplashScreen(
                             contentDescription = stringResource(R.string.cd_splash_refresh),
                             tint = Color(0xFF0047AB),
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(29.dp)
                                 .rotate(iconAmbientRotation + tapSpinBoost.value),
                         )
                     }
