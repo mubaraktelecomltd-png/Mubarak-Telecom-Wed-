@@ -2,8 +2,13 @@ package com.example.ui.screens
 
 import android.content.Context
 import android.provider.ContactsContract
+import android.view.HapticFeedbackConstants
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -31,13 +37,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Contacts
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.AlertDialog
+import androidx.compose.material.icons.rounded.Call
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -51,14 +60,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,14 +91,14 @@ data class PhoneContactItem(
 )
 
 private val ContactAvatarPalette = listOf(
-    Color(0xFF9D174D),
-    Color(0xFF9F1239),
-    Color(0xFF4D7C0F),
-    Color(0xFF1D4ED8),
-    Color(0xFF78350F),
-    Color(0xFF166534),
+    Color(0xFF0047AB),
     Color(0xFF0F766E),
+    Color(0xFF1D4ED8),
+    Color(0xFF047857),
+    Color(0xFF4338CA),
+    Color(0xFF0369A1),
     Color(0xFF6D28D9),
+    Color(0xFF0E7490),
 )
 
 internal fun normalizePickedPhoneNumber(raw: String): String {
@@ -182,6 +194,7 @@ fun ContactPickerDialog(
     onContactSelected: (PhoneContactItem) -> Unit,
 ) {
     val context = LocalContext.current
+    val view = LocalView.current
     var searchQuery by remember { mutableStateOf("") }
     var contacts by remember { mutableStateOf<List<PhoneContactItem>>(emptyList()) }
     var isLoading by remember { mutableStateOf(true) }
@@ -220,105 +233,187 @@ fun ContactPickerDialog(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("contact_picker_dialog"),
-            color = Color.White,
+            color = Color(0xFFF5F8FD),
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .navigationBarsPadding(),
             ) {
-                // Header bar matching the Topup contact list reference
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(Color(0xFF5A5B63))
-                        .windowInsetsPadding(WindowInsets.statusBars)
-                        .height(54.dp)
-                        .padding(horizontal = 6.dp),
+                // Clean unified white header matching PersistentPortalHeader
+                Surface(
+                    color = Color.White,
+                    shadowElevation = 2.dp,
+                    modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(
-                        text = stringResource(R.string.contact_picker_title),
-                        color = Color(0xFF0A1736),
-                        fontSize = 20.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.align(Alignment.Center),
-                    )
-
-                    IconButton(
-                        onClick = onDismiss,
+                    Column(
                         modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .testTag("contact_picker_close_button"),
+                            .fillMaxWidth()
+                            .windowInsetsPadding(WindowInsets.statusBars),
                     ) {
-                        Box(
-                            contentAlignment = Alignment.Center,
+                        Row(
                             modifier = Modifier
-                                .size(30.dp)
-                                .background(Color(0xFFF97316), CircleShape),
+                                .fillMaxWidth()
+                                .height(60.dp)
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Close,
-                                contentDescription = stringResource(R.string.contact_picker_close_cd),
-                                tint = Color(0xFF1E3A8A),
-                                modifier = Modifier.size(18.dp),
-                            )
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFEFF6FF))
+                                    .border(1.dp, Color(0xFFDBEAFE), CircleShape),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Contacts,
+                                    contentDescription = null,
+                                    tint = Color(0xFF0047AB),
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
+
+                            Spacer(modifier = Modifier.width(12.dp))
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(R.string.contact_picker_title),
+                                    color = Color(0xFF0F172A),
+                                    fontSize = 17.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                Text(
+                                    text = stringResource(R.string.contact_picker_subtitle),
+                                    color = Color(0xFF64748B),
+                                    fontSize = 11.5.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+
+                            IconButton(
+                                onClick = {
+                                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    onDismiss()
+                                },
+                                modifier = Modifier.testTag("contact_picker_close_button"),
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .size(34.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFF1F5F9))
+                                        .border(1.dp, Color(0xFFE2E8F0), CircleShape),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Filled.Close,
+                                        contentDescription = stringResource(R.string.contact_picker_close_cd),
+                                        tint = Color(0xFF334155),
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
                         }
+
+                        // Modern search bar tucked inside the white header
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = Color(0xFFF8FAFC),
+                            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 14.dp, end = 14.dp, bottom = 12.dp)
+                                .heightIn(min = 48.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 12.dp, end = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = null,
+                                    tint = Color(0xFF64748B),
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(vertical = 12.dp),
+                                ) {
+                                    if (searchQuery.isEmpty()) {
+                                        Text(
+                                            text = stringResource(R.string.contact_picker_search_hint),
+                                            color = Color(0xFF94A3B8),
+                                            fontSize = 14.5.sp,
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = searchQuery,
+                                        onValueChange = { searchQuery = it },
+                                        singleLine = true,
+                                        textStyle = TextStyle(
+                                            color = Color(0xFF0F172A),
+                                            fontSize = 14.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                        ),
+                                        cursorBrush = SolidColor(Color(0xFF0047AB)),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .testTag("contact_picker_search_input"),
+                                    )
+                                }
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = { searchQuery = "" },
+                                        modifier = Modifier.testTag("contact_picker_clear_search"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Close,
+                                            contentDescription = stringResource(R.string.contact_picker_clear_cd),
+                                            tint = Color(0xFF64748B),
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider(thickness = 1.dp, color = Color(0xFFE5EAF2))
                     }
                 }
 
-                // Search bar
-                Surface(
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color.White,
-                    border = BorderStroke(1.dp, Color(0xFFCBD5E1)),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp)
-                        .heightIn(min = 48.dp),
+                // Result count badge
+                AnimatedVisibility(
+                    visible = !isLoading && filteredContacts.isNotEmpty(),
+                    enter = fadeIn(),
+                    exit = fadeOut(),
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(modifier = Modifier.weight(1f)) {
-                            if (searchQuery.isEmpty()) {
-                                Text(
-                                    text = stringResource(R.string.contact_picker_search_hint),
-                                    color = Color(0xFF64748B),
-                                    fontSize = 15.5.sp,
-                                )
-                            }
-                            BasicTextField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                singleLine = true,
-                                textStyle = TextStyle(
-                                    color = Color(0xFF0F172A),
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.Medium,
-                                ),
-                                cursorBrush = SolidColor(Color(0xFF0F766E)),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("contact_picker_search_input"),
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = Color(0xFFEFF6FF),
+                            border = BorderStroke(1.dp, Color(0xFFDBEAFE)),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.contact_picker_count, filteredContacts.size),
+                                color = Color(0xFF0047AB),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                             )
-                        }
-                        if (searchQuery.isNotEmpty()) {
-                            IconButton(
-                                onClick = { searchQuery = "" },
-                                modifier = Modifier
-                                    .size(48.dp)
-                                    .testTag("contact_picker_clear_search"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Close,
-                                    contentDescription = stringResource(R.string.contact_picker_clear_cd),
-                                    tint = Color(0xFF64748B),
-                                    modifier = Modifier.size(18.dp),
-                                )
-                            }
                         }
                     }
                 }
@@ -333,7 +428,7 @@ fun ContactPickerDialog(
                         ) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 CircularProgressIndicator(
-                                    color = Color(0xFF059669),
+                                    color = Color(0xFF0047AB),
                                     strokeWidth = 3.dp,
                                     modifier = Modifier.size(34.dp),
                                 )
@@ -342,6 +437,7 @@ fun ContactPickerDialog(
                                     text = stringResource(R.string.contact_picker_loading),
                                     color = Color(0xFF475569),
                                     fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
                                 )
                             }
                         }
@@ -362,17 +458,18 @@ fun ContactPickerDialog(
                                 Box(
                                     contentAlignment = Alignment.Center,
                                     modifier = Modifier
-                                        .size(64.dp)
-                                        .background(Color(0xFFECFDF5), CircleShape),
+                                        .size(68.dp)
+                                        .background(Color(0xFFEFF6FF), CircleShape)
+                                        .border(1.dp, Color(0xFFDBEAFE), CircleShape),
                                 ) {
                                     Icon(
                                         imageVector = Icons.Filled.Contacts,
                                         contentDescription = null,
-                                        tint = Color(0xFF059669),
+                                        tint = Color(0xFF0047AB),
                                         modifier = Modifier.size(30.dp),
                                     )
                                 }
-                                Spacer(modifier = Modifier.height(12.dp))
+                                Spacer(modifier = Modifier.height(14.dp))
                                 Text(
                                     text = stringResource(
                                         if (searchQuery.isNotBlank()) {
@@ -384,6 +481,7 @@ fun ContactPickerDialog(
                                     color = Color(0xFF334155),
                                     fontSize = 15.sp,
                                     fontWeight = FontWeight.SemiBold,
+                                    textAlign = TextAlign.Center,
                                 )
                             }
                         }
@@ -394,8 +492,10 @@ fun ContactPickerDialog(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f)
+                                .padding(horizontal = 12.dp)
                                 .testTag("contact_picker_list"),
-                            contentPadding = PaddingValues(bottom = 16.dp),
+                            contentPadding = PaddingValues(bottom = 18.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             items(
                                 items = filteredContacts,
@@ -403,12 +503,10 @@ fun ContactPickerDialog(
                             ) { contact ->
                                 ContactPickerRow(
                                     contact = contact,
-                                    onClick = { onContactSelected(contact) },
-                                )
-                                HorizontalDivider(
-                                    color = Color(0xFFF1F5F9),
-                                    thickness = 0.6.dp,
-                                    modifier = Modifier.padding(start = 74.dp),
+                                    onClick = {
+                                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                        onContactSelected(contact)
+                                    },
                                 )
                             }
                         }
@@ -426,74 +524,97 @@ private fun ContactPickerRow(
 ) {
     val showPersonSilhouette = isPhoneLikeName(contact.name)
     val circleColor = if (showPersonSilhouette) {
-        Color(0xFF15803D)
+        Color(0xFF0047AB)
     } else {
         avatarColorFor(contact.name)
     }
     val initialChar = contact.name.trim().firstOrNull()?.uppercaseChar()?.toString() ?: "#"
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 64.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 10.dp)
-            .testTag("contact_picker_item"),
-        verticalAlignment = Alignment.CenterVertically,
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Color.White,
+        border = BorderStroke(1.dp, Color(0xFFE8EEF6)),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
+        Row(
             modifier = Modifier
-                .size(46.dp)
-                .clip(CircleShape)
-                .background(circleColor),
+                .fillMaxWidth()
+                .heightIn(min = 64.dp)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+                .testTag("contact_picker_item"),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (!contact.photoUri.isNullOrBlank()) {
-                AsyncImage(
-                    model = contact.photoUri,
-                    contentDescription = contact.name,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(CircleShape),
-                )
-            } else if (showPersonSilhouette) {
-                Icon(
-                    imageVector = Icons.Filled.Person,
-                    contentDescription = null,
-                    tint = Color.White,
-                    modifier = Modifier.size(28.dp),
-                )
-            } else {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(circleColor.copy(alpha = 0.12f))
+                    .border(1.dp, circleColor.copy(alpha = 0.25f), CircleShape),
+            ) {
+                if (!contact.photoUri.isNullOrBlank()) {
+                    AsyncImage(
+                        model = contact.photoUri,
+                        contentDescription = contact.name,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(CircleShape),
+                    )
+                } else if (showPersonSilhouette) {
+                    Icon(
+                        imageVector = Icons.Filled.Person,
+                        contentDescription = null,
+                        tint = circleColor,
+                        modifier = Modifier.size(24.dp),
+                    )
+                } else {
+                    Text(
+                        text = initialChar,
+                        color = circleColor,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = initialChar,
-                    color = Color.White,
-                    fontSize = 20.sp,
+                    text = contact.name,
+                    color = Color(0xFF0F172A),
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = contact.dialNumber.ifBlank { contact.rawNumber },
+                    color = Color(0xFF475569),
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-        }
 
-        Spacer(modifier = Modifier.width(14.dp))
-
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = contact.name,
-                color = Color(0xFF0F172A),
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(modifier = Modifier.height(2.dp))
-            Text(
-                text = contact.rawNumber,
-                color = Color(0xFF334155),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Normal,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(Color(0xFFECFDF5)),
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Call,
+                    contentDescription = null,
+                    tint = Color(0xFF059669),
+                    modifier = Modifier.size(16.dp),
+                )
+            }
         }
     }
 }
@@ -505,72 +626,166 @@ fun ContactPermissionRationaleDialog(
     onOpenSettings: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
+    val view = LocalView.current
+
+    Dialog(
         onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(22.dp),
-        containerColor = Color.White,
-        icon = {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(52.dp)
-                    .background(Color(0xFFECFDF5), CircleShape),
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            shape = RoundedCornerShape(28.dp),
+            color = Color.White,
+            shadowElevation = 18.dp,
+            border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
+            modifier = Modifier
+                .padding(horizontal = 24.dp)
+                .fillMaxWidth()
+                .widthIn(max = 390.dp),
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 24.dp, vertical = 26.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Icon(
-                    imageVector = Icons.Filled.Contacts,
-                    contentDescription = null,
-                    tint = Color(0xFF059669),
-                    modifier = Modifier.size(26.dp),
-                )
-            }
-        },
-        title = {
-            Text(
-                text = stringResource(R.string.contact_perm_dialog_title),
-                fontWeight = FontWeight.Bold,
-                color = Color(0xFF0F172A),
-            )
-        },
-        text = {
-            Text(
-                text = stringResource(R.string.contact_perm_dialog_body),
-                color = Color(0xFF475569),
-                fontSize = 14.sp,
-            )
-        },
-        confirmButton = {
-            Button(
-                onClick = if (permanentlyDenied) onOpenSettings else onRetryPermission,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF059669),
-                    contentColor = Color.White,
-                ),
-                modifier = Modifier.testTag("contact_perm_confirm_button"),
-            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(84.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.radialGradient(
+                                colors = listOf(
+                                    Color(0xFFDBEAFE),
+                                    Color(0xFFEFF6FF),
+                                    Color(0x00EFF6FF),
+                                ),
+                            ),
+                        ),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(CircleShape)
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFF2563EB),
+                                        Color(0xFF0047AB),
+                                    ),
+                                ),
+                            ),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Contacts,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = Color(0xFFECFDF5),
+                    border = BorderStroke(1.dp, Color(0xFFA7F3D0)),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.VerifiedUser,
+                            contentDescription = null,
+                            tint = Color(0xFF059669),
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.contact_perm_badge),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontWeight = FontWeight.Bold,
+                                color = Color(0xFF047857),
+                            ),
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
                 Text(
-                    text = stringResource(
-                        if (permanentlyDenied) {
-                            R.string.contact_perm_settings
-                        } else {
-                            R.string.contact_perm_allow
-                        },
+                    text = stringResource(R.string.contact_perm_dialog_title),
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color(0xFF0F172A),
                     ),
-                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
                 )
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.testTag("contact_perm_cancel_button"),
-            ) {
+
+                Spacer(modifier = Modifier.height(8.dp))
+
                 Text(
-                    text = stringResource(R.string.contact_perm_cancel),
-                    color = Color(0xFF475569),
-                    fontWeight = FontWeight.SemiBold,
+                    text = stringResource(R.string.contact_perm_dialog_body),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        color = Color(0xFF475569),
+                        lineHeight = 22.sp,
+                    ),
+                    textAlign = TextAlign.Center,
                 )
+
+                Spacer(modifier = Modifier.height(22.dp))
+
+                Button(
+                    onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        if (permanentlyDenied) onOpenSettings() else onRetryPermission()
+                    },
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF0047AB),
+                        contentColor = Color.White,
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                        .testTag("contact_perm_confirm_button"),
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (permanentlyDenied) {
+                                R.string.contact_perm_settings
+                            } else {
+                                R.string.contact_perm_allow
+                            },
+                        ),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                TextButton(
+                    onClick = {
+                        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        onDismiss()
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("contact_perm_cancel_button"),
+                ) {
+                    Text(
+                        text = stringResource(R.string.contact_perm_cancel),
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color(0xFF475569),
+                        ),
+                    )
+                }
             }
-        },
-    )
+        }
+    }
 }

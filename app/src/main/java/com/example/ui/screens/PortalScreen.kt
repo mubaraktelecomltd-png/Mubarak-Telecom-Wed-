@@ -24,8 +24,11 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -67,6 +70,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
@@ -2089,6 +2093,12 @@ fun PortalScreen(
     val isPaymentPage = PortalConfig.isPaymentGatewayUrl(uiState.currentPageUrl)
     val showPersistentHeader = !isPaymentPage &&
         PortalConfig.isAuthenticatedPortalPath(uiState.currentPageUrl)
+    val showProgressBar = uiState.isLoadingPage && !uiState.hasLoadError && uiState.pageProgress in 1..99
+    val animatedProgress by animateFloatAsState(
+        targetValue = (uiState.pageProgress.coerceIn(0, 100) / 100f),
+        animationSpec = tween(durationMillis = 180),
+        label = "portal_progress",
+    )
 
     // Ensure WebView re-computes viewport height cleanly whenever a native top bar shows/hides
     LaunchedEffect(isPaymentPage, showPersistentHeader, webView) {
@@ -2104,74 +2114,83 @@ fun PortalScreen(
             if (isPaymentPage) {
                 Surface(
                     color = ComposeColor.White,
-                    shadowElevation = 3.dp,
-                    border = BorderStroke(0.5.dp, ComposeColor(0xFFE2E8F0)),
+                    shadowElevation = 2.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("payment_gateway_bar"),
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(52.dp)
-                            .padding(horizontal = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        IconButton(
-                            onClick = {
-                                if (webView.canGoBack()) webView.goBack()
-                            },
-                            modifier = Modifier.testTag("payment_back_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = stringResource(R.string.cd_back),
-                                tint = ComposeColor(0xFF0F172A),
-                            )
-                        }
-
+                    Column(modifier = Modifier.fillMaxWidth()) {
                         Row(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .padding(horizontal = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center,
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = ComposeColor(0xFFECFDF5),
-                                border = BorderStroke(1.dp, ComposeColor(0xFFA7F3D0)),
+                            IconButton(
+                                onClick = {
+                                    webView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    if (webView.canGoBack()) webView.goBack()
+                                },
+                                modifier = Modifier.testTag("payment_back_button"),
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                                    contentDescription = stringResource(R.string.cd_back),
+                                    tint = ComposeColor(0xFF0F172A),
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center,
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = ComposeColor(0xFFECFDF5),
+                                    border = BorderStroke(1.dp, ComposeColor(0xFFA7F3D0)),
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Lock,
-                                        contentDescription = null,
-                                        tint = ComposeColor(0xFF059669),
-                                        modifier = Modifier.size(14.dp),
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = stringResource(R.string.payment_bar_title),
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontWeight = FontWeight.Bold,
-                                        ),
-                                        color = ComposeColor(0xFF065F46),
-                                    )
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Lock,
+                                            contentDescription = null,
+                                            tint = ComposeColor(0xFF059669),
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = stringResource(R.string.payment_bar_title),
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontWeight = FontWeight.Bold,
+                                            ),
+                                            color = ComposeColor(0xFF065F46),
+                                        )
+                                    }
                                 }
                             }
-                        }
 
-                        IconButton(
-                            onClick = { webView.reload() },
-                            modifier = Modifier.testTag("payment_reload_button"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = stringResource(R.string.cd_reload),
-                                tint = ComposeColor(0xFF0047AB),
-                            )
+                            IconButton(
+                                onClick = {
+                                    webView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                    webView.reload()
+                                },
+                                modifier = Modifier.testTag("payment_reload_button"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Refresh,
+                                    contentDescription = stringResource(R.string.cd_reload),
+                                    tint = ComposeColor(0xFF0047AB),
+                                )
+                            }
                         }
+                        HorizontalDivider(
+                            thickness = 1.dp,
+                            color = ComposeColor(0xFFE5EAF2),
+                        )
                     }
                 }
             } else if (showPersistentHeader) {
@@ -2184,21 +2203,58 @@ fun PortalScreen(
                 )
             }
 
-            key(webView) {
-                AndroidView(
-                    factory = {
-                        webView.apply {
-                            layoutParams = ViewGroup.LayoutParams(
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                                ViewGroup.LayoutParams.MATCH_PARENT,
-                            )
-                        }
-                    },
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+            ) {
+                key(webView) {
+                    AndroidView(
+                        factory = {
+                            webView.apply {
+                                layoutParams = ViewGroup.LayoutParams(
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                    ViewGroup.LayoutParams.MATCH_PARENT,
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("portal_webview"),
+                    )
+                }
+
+                // Overlaid razor-thin loading indicator (zero layout jump during page switches)
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = showProgressBar,
+                    enter = fadeIn(animationSpec = tween(durationMillis = 120)),
+                    exit = fadeOut(animationSpec = tween(durationMillis = 220)),
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .testTag("portal_webview"),
-                )
+                        .align(Alignment.TopStart)
+                        .fillMaxWidth(),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(2.5.dp)
+                            .background(ComposeColor(0xFFE2E8F0).copy(alpha = 0.55f)),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(animatedProgress.coerceIn(0.06f, 1f))
+                                .height(2.5.dp)
+                                .background(
+                                    Brush.horizontalGradient(
+                                        colors = listOf(
+                                            ComposeColor(0xFF0047AB),
+                                            ComposeColor(0xFF2563EB),
+                                            ComposeColor(0xFF06B6D4),
+                                        ),
+                                    ),
+                                ),
+                        )
+                    }
+                }
             }
         }
 
@@ -2303,12 +2359,39 @@ private fun OfflineErrorView(
                         .clip(RoundedCornerShape(18.dp)),
                 )
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = ComposeColor(0xFFFEF2F2),
+                    border = BorderStroke(1.dp, ComposeColor(0xFFFECACA)),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(ComposeColor(0xFFDC2626)),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.offline_status_chip),
+                            color = ComposeColor(0xFFB91C1C),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
                     text = stringResource(R.string.offline_title),
                     style = MaterialTheme.typography.titleLarge.copy(
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.ExtraBold,
                         fontSize = 20.sp,
                     ),
                     color = ComposeColor(0xFF0F172A),
