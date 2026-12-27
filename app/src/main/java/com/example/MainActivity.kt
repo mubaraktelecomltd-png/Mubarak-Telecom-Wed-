@@ -217,8 +217,8 @@ private fun MubarakTelecomApp(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         viewModel.onPermissionResult(granted)
-        if (granted) {
-            viewModel.refreshFcmToken()
+        if (granted && uiState.fcmToken.isNullOrBlank()) {
+            viewModel.refreshFcmToken(force = true)
         }
     }
 
@@ -448,12 +448,12 @@ private fun MubarakTelecomApp(
         dispatchBiometricStatusToWebView(webView, jsBridge)
     }
 
-    // Keep JS bridge synced and immediately push fresh FCM token to dashboard once permitted
+    // Keep JS bridge synced and push the single login FCM token ONCE per session
     LaunchedEffect(uiState.fcmToken, uiState.hasNotificationPermission, webView) {
         val latest = uiState.fcmToken.orEmpty()
         jsBridge.tokenSnapshot = latest
         jsBridge.hasNotificationPermission = uiState.hasNotificationPermission
-        if (latest.isNotBlank() && uiState.hasNotificationPermission) {
+        if (latest.isNotBlank() && uiState.hasNotificationPermission && jsBridge.lastSyncedFcmToken != latest) {
             dispatchFcmTokenToWebView(webView, jsBridge)
         }
     }

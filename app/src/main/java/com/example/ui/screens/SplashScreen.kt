@@ -12,7 +12,6 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -21,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -80,22 +80,19 @@ import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
-import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-// Executive Midnight Sapphire Palette (matches colors.xml brand_surface #FF030D22 for zero flash)
-private val MidnightDeep = Color(0xFF030D22)
-private val MidnightRoyal = Color(0xFF061B44)
-private val MidnightSapphire = Color(0xFF0A2C6B)
-private val ElectricAzure = Color(0xFF2589FF)
-private val LuminousCyan = Color(0xFF38BDF8)
-private val VividEmerald = Color(0xFF34D399)
-private val WarmGold = Color(0xFFFBBF24)
-private val SoftCoral = Color(0xFFFB7185)
-private val BrandRoyalBlue = Color(0xFF0047AB)
-private val IceWhite = Color(0xFFE0F2FE)
-private val PlatinumTint = Color(0xFFF8FAFC)
+// Cohesive Midnight Sapphire Palette (aligned with colors.xml brand_surface #FF030D22 for zero flash)
+private val AbyssNavy = Color(0xFF020918)
+private val MidnightBase = Color(0xFF030D22)
+private val SapphireMid = Color(0xFF06193D)
+private val RoyalDepth = Color(0xFF0B275A)
+private val ElectricAzure = Color(0xFF2575FC)
+private val IceCyan = Color(0xFF56CCF2)
+private val PlatinumIce = Color(0xFFE6F3FF)
+private val MedallionTop = Color(0xFF10326E)
+private val MedallionBottom = Color(0xFF06183A)
 
 private val SilkEase = CubicBezierEasing(0.22f, 1f, 0.36f, 1f)
 
@@ -107,122 +104,90 @@ fun SplashScreen(
     val view = LocalView.current
     val scope = rememberCoroutineScope()
 
-    // Choreographed flagship entrance sequence
+    // Choreographed entrance animations
     val backdropFade = remember { Animatable(0f) }
     val emblemAlpha = remember { Animatable(0f) }
-    val emblemScale = remember { Animatable(0.82f) }
+    val emblemScale = remember { Animatable(0.88f) }
     val wordmarkAlpha = remember { Animatable(0f) }
-    val wordmarkSlide = remember { Animatable(18f) }
-    val wordmarkTracking = remember { Animatable(2.0f) }
-    val dividerScale = remember { Animatable(0f) }
+    val wordmarkOffset = remember { Animatable(14f) }
+    val wordmarkTracking = remember { Animatable(1.6f) }
+    val accentScale = remember { Animatable(0f) }
     val loaderAlpha = remember { Animatable(0f) }
-    val loaderScale = remember { Animatable(0.76f) }
+    val loaderScale = remember { Animatable(0.84f) }
     val tapBounce = remember { Animatable(1f) }
     val tapSpin = remember { Animatable(0f) }
 
     LaunchedEffect(Unit) {
-        launch {
-            backdropFade.animateTo(1f, animationSpec = tween(520, easing = SilkEase))
-        }
-        launch {
-            emblemAlpha.animateTo(1f, animationSpec = tween(380, easing = SilkEase))
-        }
+        launch { backdropFade.animateTo(1f, tween(520, easing = SilkEase)) }
+        launch { emblemAlpha.animateTo(1f, tween(420, easing = SilkEase)) }
         launch {
             emblemScale.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.72f, stiffness = Spring.StiffnessMediumLow),
+                animationSpec = spring(dampingRatio = 0.78f, stiffness = Spring.StiffnessMediumLow),
             )
         }
-        launch {
-            loaderAlpha.animateTo(1f, animationSpec = tween(360, easing = SilkEase))
-        }
+        launch { loaderAlpha.animateTo(1f, tween(420, easing = SilkEase)) }
         launch {
             loaderScale.animateTo(
                 targetValue = 1f,
-                animationSpec = spring(dampingRatio = 0.70f, stiffness = Spring.StiffnessMedium),
+                animationSpec = spring(dampingRatio = 0.76f, stiffness = Spring.StiffnessMedium),
             )
         }
-        delay(95L)
-        launch {
-            wordmarkAlpha.animateTo(1f, animationSpec = tween(420, easing = SilkEase))
-        }
-        launch {
-            wordmarkSlide.animateTo(0f, animationSpec = tween(460, easing = SilkEase))
-        }
-        launch {
-            wordmarkTracking.animateTo(-0.3f, animationSpec = tween(600, easing = SilkEase))
-        }
-        delay(100L)
-        dividerScale.animateTo(1f, animationSpec = tween(440, easing = SilkEase))
+        delay(80L)
+        launch { wordmarkAlpha.animateTo(1f, tween(420, easing = SilkEase)) }
+        launch { wordmarkOffset.animateTo(0f, tween(460, easing = SilkEase)) }
+        launch { wordmarkTracking.animateTo(-0.35f, tween(560, easing = SilkEase)) }
+        delay(90L)
+        accentScale.animateTo(1f, tween(420, easing = SilkEase))
     }
 
-    val motion = rememberInfiniteTransition(label = "executive_splash_motion")
-
-    val emblemFloat by motion.animateFloat(
-        initialValue = -3f,
-        targetValue = 3f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "emblem_float",
-    )
+    val motion = rememberInfiniteTransition(label = "mubarak_splash_motion")
 
     val auraBreath by motion.animateFloat(
-        initialValue = 0.88f,
-        targetValue = 1.12f,
+        initialValue = 0.92f,
+        targetValue = 1.08f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3000, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 3600, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "aura_breath",
     )
 
-    val rimRotation by motion.animateFloat(
+    val emblemFloat by motion.animateFloat(
+        initialValue = -2.2f,
+        targetValue = 2.2f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3800, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "emblem_float",
+    )
+
+    val rimSweepAngle by motion.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4600, easing = LinearEasing),
+            animation = tween(durationMillis = 7200, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
-        label = "card_rim_rotation",
+        label = "rim_sweep",
     )
 
-    val outerRimRotation by motion.animateFloat(
-        initialValue = 360f,
-        targetValue = 0f,
+    val sheenProgress by motion.animateFloat(
+        initialValue = -1.2f,
+        targetValue = 2.2f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 9200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "outer_rim_rotation",
-    )
-
-    val sheenShift by motion.animateFloat(
-        initialValue = -1.0f,
-        targetValue = 2.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3600, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 4400, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "glass_sheen",
     )
 
-    val satelliteAngle by motion.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 7600, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "satellite_orbit",
-    )
-
-    val titleShift by motion.animateFloat(
+    val titleShimmer by motion.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3000, easing = LinearEasing),
+            animation = tween(durationMillis = 3400, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse,
         ),
         label = "title_shimmer",
@@ -232,615 +197,618 @@ fun SplashScreen(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1450, easing = LinearEasing),
+            animation = tween(durationMillis = 1550, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
-        label = "primary_orbit",
+        label = "chronometer_orbit",
+    )
+
+    val arcSweep by motion.animateFloat(
+        initialValue = 72f,
+        targetValue = 248f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1350, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse,
+        ),
+        label = "chronometer_sweep",
     )
 
     val innerDashAngle by motion.animateFloat(
         initialValue = 360f,
         targetValue = 0f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 5400, easing = LinearEasing),
+            animation = tween(durationMillis = 6800, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
         label = "inner_dash_orbit",
     )
 
-    val arcSweep by motion.animateFloat(
-        initialValue = 62f,
-        targetValue = 266f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1180, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "arc_sweep",
-    )
-
-    val signalPing by motion.animateFloat(
+    val pulseProgress by motion.animateFloat(
         initialValue = 0f,
         targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 2600, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Restart,
         ),
-        label = "signal_ping",
+        label = "pulse_ring",
     )
 
     val iconSpin by motion.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2500, easing = LinearEasing),
+            animation = tween(durationMillis = 2800, easing = LinearEasing),
             repeatMode = RepeatMode.Restart,
         ),
-        label = "icon_spin",
+        label = "refresh_spin",
     )
 
     val wordmarkBrush = Brush.linearGradient(
-        colors = listOf(Color.White, PlatinumTint, IceWhite, LuminousCyan, Color.White),
-        start = Offset(x = -260f + (titleShift * 480f), y = 0f),
-        end = Offset(x = 460f + (titleShift * 480f), y = 90f),
+        colors = listOf(
+            Color.White.copy(alpha = 0.92f),
+            PlatinumIce,
+            IceCyan.copy(alpha = 0.92f),
+            Color.White,
+        ),
+        start = Offset(x = -220f + (titleShimmer * 420f), y = 0f),
+        end = Offset(x = 380f + (titleShimmer * 420f), y = 60f),
     )
 
-    val cardShape = RoundedCornerShape(36.dp)
-    val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(6f, 11f), 0f) }
+    val dashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(4.5f, 9f), 0f) }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .background(
                 brush = Brush.verticalGradient(
                     colorStops = arrayOf(
-                        0.0f to MidnightDeep,
-                        0.48f to MidnightRoyal,
-                        1.0f to MidnightSapphire,
+                        0.00f to AbyssNavy,
+                        0.38f to MidnightBase,
+                        0.72f to SapphireMid,
+                        1.00f to RoyalDepth,
                     ),
                 ),
             )
             .testTag("splash_screen"),
     ) {
-        // Atmospheric architectural background: aurora glows, radial meridian dot grid & tilted telecom orbits
-        Canvas(
-            modifier = Modifier
-                .fillMaxSize()
-                .alpha(backdropFade.value),
-        ) {
-            val focal = Offset(size.width * 0.5f, size.height * 0.39f)
-            val minDim = size.minDimension
+        val compactHeight = maxHeight < 640.dp
 
-            // Primary breathing sapphire spotlight illuminating the floating logo card
-            val spotRadius = minDim * 0.64f * auraBreath
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        ElectricAzure.copy(alpha = 0.32f),
-                        LuminousCyan.copy(alpha = 0.10f),
-                        Color.Transparent,
-                    ),
-                    center = focal,
-                    radius = spotRadius,
-                ),
-                center = focal,
-                radius = spotRadius,
-            )
-
-            // Subtle upper-right cyan nebula
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(LuminousCyan.copy(alpha = 0.18f), Color.Transparent),
-                    center = Offset(size.width * 0.90f, size.height * 0.08f),
-                    radius = minDim * 0.72f,
-                ),
-                center = Offset(size.width * 0.90f, size.height * 0.08f),
-                radius = minDim * 0.72f,
-            )
-
-            // Subtle lower-left emerald warmth for chromatic balance
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(VividEmerald.copy(alpha = 0.11f), Color.Transparent),
-                    center = Offset(size.width * 0.08f, size.height * 0.90f),
-                    radius = minDim * 0.68f,
-                ),
-                center = Offset(size.width * 0.08f, size.height * 0.90f),
-                radius = minDim * 0.68f,
-            )
-
-            // Ultra-subtle architectural dot matrix fading smoothly outward from the emblem
-            val step = 30.dp.toPx()
-            val maxDist = minDim * 0.78f
-            val cols = (size.width / step).toInt() + 1
-            val rows = (size.height / step).toInt() + 1
-            val startX = (size.width - (cols - 1) * step) / 2f
-            val startY = (size.height - (rows - 1) * step) / 2f
-            for (r in 0 until rows) {
-                val py = startY + r * step
-                for (c in 0 until cols) {
-                    val px = startX + c * step
-                    val dist = hypot(px - focal.x, py - focal.y)
-                    if (dist < maxDist) {
-                        val fade = (1f - dist / maxDist)
-                        val dotAlpha = fade * fade * 0.085f
-                        drawCircle(
-                            color = IceWhite.copy(alpha = dotAlpha),
-                            radius = 1.15.dp.toPx(),
-                            center = Offset(px, py),
-                        )
-                    }
-                }
-            }
-
-            // Quiet concentric architectural horizon rings
-            listOf(
-                0.34f to 0.075f,
-                0.52f to 0.048f,
-                0.71f to 0.028f,
-            ).forEach { (factor, alpha) ->
-                drawCircle(
-                    color = Color.White.copy(alpha = alpha),
-                    radius = minDim * factor,
-                    center = focal,
-                    style = Stroke(width = 0.9.dp.toPx()),
-                )
-            }
-
-            // Tilted executive telecom satellite orbit #1 with gliding luminous bead
-            val rx1 = minDim * 0.42f
-            val ry1 = minDim * 0.165f
-            rotate(degrees = -18f, pivot = focal) {
-                drawOval(
-                    color = LuminousCyan.copy(alpha = 0.13f),
-                    topLeft = Offset(focal.x - rx1, focal.y - ry1),
-                    size = Size(rx1 * 2f, ry1 * 2f),
-                    style = Stroke(width = 1.dp.toPx()),
-                )
-                val rad1 = satelliteAngle * (PI / 180.0)
-                val sat1 = Offset(
-                    focal.x + (cos(rad1) * rx1).toFloat(),
-                    focal.y + (sin(rad1) * ry1).toFloat(),
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color.White, LuminousCyan.copy(alpha = 0.5f), Color.Transparent),
-                        center = sat1,
-                        radius = 7.dp.toPx(),
-                    ),
-                    radius = 7.dp.toPx(),
-                    center = sat1,
-                )
-                drawCircle(
-                    color = Color.White,
-                    radius = 2.dp.toPx(),
-                    center = sat1,
-                )
-            }
-
-            // Tilted executive telecom satellite orbit #2 (counter-motion)
-            val rx2 = minDim * 0.37f
-            val ry2 = minDim * 0.13f
-            rotate(degrees = 22f, pivot = focal) {
-                drawOval(
-                    color = Color.White.copy(alpha = 0.07f),
-                    topLeft = Offset(focal.x - rx2, focal.y - ry2),
-                    size = Size(rx2 * 2f, ry2 * 2f),
-                    style = Stroke(width = 0.85.dp.toPx()),
-                )
-                val rad2 = (-satelliteAngle + 145f) * (PI / 180.0)
-                val sat2 = Offset(
-                    focal.x + (cos(rad2) * rx2).toFloat(),
-                    focal.y + (sin(rad2) * ry2).toFloat(),
-                )
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(VividEmerald.copy(alpha = 0.9f), Color.Transparent),
-                        center = sat2,
-                        radius = 5.5.dp.toPx(),
-                    ),
-                    radius = 5.5.dp.toPx(),
-                    center = sat2,
-                )
-            }
-        }
+        // Refined architectural sapphire backdrop (clean, cohesive, zero visual clutter)
+        SplashBackdrop(
+            alpha = backdropFade.value,
+            auraBreath = auraBreath,
+            modifier = Modifier.fillMaxSize(),
+        )
 
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .padding(horizontal = 32.dp, vertical = 24.dp),
+                .padding(horizontal = 32.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            // Museum-grade pure-white floating squircle logo jewel with dual counter-rotating rims
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(190.dp)
-                    .alpha(emblemAlpha.value)
-                    .scale(emblemScale.value)
-                    .offset { IntOffset(0, emblemFloat.dp.roundToPx()) },
-            ) {
-                // Soft levitation bloom beneath the porcelain card
-                Box(
-                    modifier = Modifier
-                        .size(156.dp)
-                        .offset(y = 16.dp)
-                        .scale(auraBreath)
-                        .background(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    ElectricAzure.copy(alpha = 0.44f),
-                                    LuminousCyan.copy(alpha = 0.14f),
-                                    Color.Transparent,
-                                ),
-                            ),
-                            shape = RoundedCornerShape(46.dp),
-                        ),
-                )
+            Spacer(modifier = Modifier.weight(0.9f))
 
-                // Outer frosted glass halo silhouette (counter-rotating)
-                Canvas(modifier = Modifier.size(182.dp)) {
-                    val stroke = 1.dp.toPx()
-                    val corner = CornerRadius(44.dp.toPx(), 44.dp.toPx())
-                    rotate(degrees = outerRimRotation) {
-                        drawRoundRect(
-                            brush = Brush.sweepGradient(
-                                colorStops = arrayOf(
-                                    0.00f to Color.White.copy(alpha = 0.04f),
-                                    0.45f to Color.White.copy(alpha = 0.22f),
-                                    0.65f to ElectricAzure.copy(alpha = 0.40f),
-                                    1.00f to Color.White.copy(alpha = 0.04f),
-                                ),
-                            ),
-                            topLeft = Offset(stroke / 2f, stroke / 2f),
-                            size = Size(size.width - stroke, size.height - stroke),
-                            cornerRadius = corner,
-                            style = Stroke(width = stroke),
-                        )
-                    }
-                }
+            // Seamless single-jewel emblem inside a refined frosted sapphire plinth
+            BrandEmblemJewel(
+                emblemAlpha = emblemAlpha.value,
+                emblemScale = emblemScale.value,
+                emblemFloatDp = emblemFloat,
+                auraBreath = auraBreath,
+                rimSweepAngle = rimSweepAngle,
+                sheenProgress = sheenProgress,
+            )
 
-                // Inner razor-crisp electric-cyan luminous rim
-                Canvas(modifier = Modifier.size(166.dp)) {
-                    val stroke = 2.dp.toPx()
-                    val corner = CornerRadius(40.dp.toPx(), 40.dp.toPx())
-                    rotate(degrees = rimRotation) {
-                        drawRoundRect(
-                            brush = Brush.sweepGradient(
-                                colorStops = arrayOf(
-                                    0.00f to Color.White.copy(alpha = 0.10f),
-                                    0.52f to ElectricAzure.copy(alpha = 0.38f),
-                                    0.78f to LuminousCyan.copy(alpha = 0.92f),
-                                    0.93f to Color.White,
-                                    1.00f to Color.White.copy(alpha = 0.10f),
-                                ),
-                            ),
-                            topLeft = Offset(stroke / 2f, stroke / 2f),
-                            size = Size(size.width - stroke, size.height - stroke),
-                            cornerRadius = corner,
-                            style = Stroke(width = stroke),
-                        )
-                    }
-                }
+            Spacer(modifier = Modifier.height(if (compactHeight) 22.dp else 28.dp))
 
-                // Crisp pure-white porcelain jewel framing the brand mark
-                Surface(
-                    modifier = Modifier
-                        .size(154.dp)
-                        .shadow(
-                            elevation = 30.dp,
-                            shape = cardShape,
-                            ambientColor = LuminousCyan.copy(alpha = 0.36f),
-                            spotColor = Color.Black.copy(alpha = 0.58f),
-                        )
-                        .border(
-                            width = 1.2.dp,
-                            brush = Brush.verticalGradient(
-                                colors = listOf(Color.White, IceWhite.copy(alpha = 0.85f)),
-                            ),
-                            shape = cardShape,
-                        ),
-                    shape = cardShape,
-                    color = Color.White,
-                ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(11.dp),
-                    ) {
-                        Image(
-                            painter = painterResource(R.drawable.img_mubarak_logo_splash),
-                            contentDescription = stringResource(R.string.cd_brand_logo),
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(RoundedCornerShape(24.dp)),
-                        )
-
-                        // Silky diagonal glass specular highlight gliding across the emblem
-                        Canvas(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .clip(RoundedCornerShape(24.dp)),
-                        ) {
-                            val startX = size.width * (sheenShift - 0.38f)
-                            val endX = size.width * (sheenShift + 0.38f)
-                            drawRect(
-                                brush = Brush.linearGradient(
-                                    colors = listOf(
-                                        Color.Transparent,
-                                        Color.White.copy(alpha = 0.34f),
-                                        Color.Transparent,
-                                    ),
-                                    start = Offset(startX, 0f),
-                                    end = Offset(endX, size.height),
-                                ),
-                            )
-                        }
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.height(26.dp))
-
-            // Executive luminous wordmark with soft sapphire back-halo
-            Box(
-                contentAlignment = Alignment.Center,
+            // Clean executive wordmark (zero extra subtitle/tagline text)
+            Text(
+                text = stringResource(R.string.splash_title),
+                style = TextStyle(
+                    brush = wordmarkBrush,
+                    fontFamily = BrandFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = if (compactHeight) 26.sp else 29.sp,
+                    letterSpacing = wordmarkTracking.value.sp,
+                ),
+                textAlign = TextAlign.Center,
                 modifier = Modifier
                     .alpha(wordmarkAlpha.value)
-                    .offset { IntOffset(0, wordmarkSlide.value.roundToInt()) },
-            ) {
-                Text(
-                    text = stringResource(R.string.splash_title),
-                    color = LuminousCyan.copy(alpha = 0.22f),
-                    style = TextStyle(
-                        fontFamily = BrandFontFamily,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 31.5.sp,
-                        letterSpacing = wordmarkTracking.value.sp,
-                    ),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.offset(y = 1.dp),
-                )
-                Text(
-                    text = stringResource(R.string.splash_title),
-                    style = TextStyle(
-                        brush = wordmarkBrush,
-                        fontFamily = BrandFontFamily,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 31.sp,
-                        letterSpacing = wordmarkTracking.value.sp,
-                    ),
-                    textAlign = TextAlign.Center,
-                )
-            }
+                    .offset { IntOffset(0, wordmarkOffset.value.roundToInt()) },
+            )
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Precision horizon glow divider with luminous center pinpoint
+            // Minimal hairline horizon accent
             Box(
-                contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .scale(scaleX = dividerScale.value, scaleY = 1f),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .width(76.dp)
-                        .height(1.6.dp)
-                        .clip(CircleShape)
-                        .background(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    LuminousCyan.copy(alpha = 0.85f),
-                                    Color.White,
-                                    LuminousCyan.copy(alpha = 0.85f),
-                                    Color.Transparent,
-                                ),
+                    .scale(scaleX = accentScale.value, scaleY = 1f)
+                    .width(52.dp)
+                    .height(1.4.dp)
+                    .clip(CircleShape)
+                    .background(
+                        brush = Brush.horizontalGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                IceCyan.copy(alpha = 0.65f),
+                                Color.White.copy(alpha = 0.90f),
+                                IceCyan.copy(alpha = 0.65f),
+                                Color.Transparent,
                             ),
                         ),
+                    ),
+            )
+
+            Spacer(modifier = Modifier.height(if (compactHeight) 36.dp else 54.dp))
+
+            // Precision 24-tick sapphire-cyan orbital refresh chronometer (always visible)
+            ChronometerRefreshLoader(
+                loaderAlpha = loaderAlpha.value,
+                loaderScale = loaderScale.value * tapBounce.value,
+                orbitAngle = orbitAngle,
+                arcSweep = arcSweep,
+                innerDashAngle = innerDashAngle,
+                pulseProgress = pulseProgress,
+                iconAngle = iconSpin + tapSpin.value,
+                dashEffect = dashEffect,
+                onClick = {
+                    view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                    scope.launch {
+                        launch {
+                            tapBounce.animateTo(0.88f, tween(75))
+                            tapBounce.animateTo(
+                                targetValue = 1f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium,
+                                ),
+                            )
+                        }
+                        tapSpin.animateTo(
+                            targetValue = tapSpin.value + 360f,
+                            animationSpec = tween(500, easing = SilkEase),
+                        )
+                    }
+                    onRefreshClick()
+                },
+            )
+
+            Spacer(modifier = Modifier.weight(1.1f))
+        }
+    }
+}
+
+@Composable
+private fun SplashBackdrop(
+    alpha: Float,
+    auraBreath: Float,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier.alpha(alpha)) {
+        val focal = Offset(size.width * 0.5f, size.height * 0.40f)
+        val minDim = size.minDimension
+
+        // Soft primary sapphire spotlight framing the brand emblem
+        val primaryRadius = minDim * 0.72f * auraBreath
+        drawCircle(
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.00f to ElectricAzure.copy(alpha = 0.24f),
+                    0.42f to IceCyan.copy(alpha = 0.07f),
+                    1.00f to Color.Transparent,
+                ),
+                center = focal,
+                radius = primaryRadius,
+            ),
+            center = focal,
+            radius = primaryRadius,
+        )
+
+        // Subtle zenith atmospheric glow at top edge
+        val zenithCenter = Offset(size.width * 0.5f, -size.height * 0.06f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(ElectricAzure.copy(alpha = 0.14f), Color.Transparent),
+                center = zenithCenter,
+                radius = minDim * 0.90f,
+            ),
+            center = zenithCenter,
+            radius = minDim * 0.90f,
+        )
+
+        // Quiet architectural concentric meridian rings
+        listOf(
+            0.34f to 0.060f,
+            0.54f to 0.036f,
+            0.76f to 0.020f,
+        ).forEach { (factor, ringAlpha) ->
+            drawCircle(
+                color = PlatinumIce.copy(alpha = ringAlpha),
+                radius = minDim * factor,
+                center = focal,
+                style = Stroke(width = 0.75.dp.toPx()),
+            )
+        }
+
+        // Whisper-quiet cardinal hairline crosshairs around inner meridian
+        val innerR = minDim * 0.34f
+        val tickLen = 10.dp.toPx()
+        val crosshairColor = PlatinumIce.copy(alpha = 0.09f)
+        val strokePx = 0.8.dp.toPx()
+        drawLine(
+            color = crosshairColor,
+            start = Offset(focal.x, focal.y - innerR - tickLen),
+            end = Offset(focal.x, focal.y - innerR + tickLen),
+            strokeWidth = strokePx,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = crosshairColor,
+            start = Offset(focal.x, focal.y + innerR - tickLen),
+            end = Offset(focal.x, focal.y + innerR + tickLen),
+            strokeWidth = strokePx,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = crosshairColor,
+            start = Offset(focal.x - innerR - tickLen, focal.y),
+            end = Offset(focal.x - innerR + tickLen, focal.y),
+            strokeWidth = strokePx,
+            cap = StrokeCap.Round,
+        )
+        drawLine(
+            color = crosshairColor,
+            start = Offset(focal.x + innerR - tickLen, focal.y),
+            end = Offset(focal.x + innerR + tickLen, focal.y),
+            strokeWidth = strokePx,
+            cap = StrokeCap.Round,
+        )
+
+        // Subtle peripheral vignette focusing attention inward
+        drawRect(
+            brush = Brush.radialGradient(
+                colorStops = arrayOf(
+                    0.00f to Color.Transparent,
+                    0.62f to Color.Transparent,
+                    1.00f to Color.Black.copy(alpha = 0.30f),
+                ),
+                center = Offset(size.width * 0.5f, size.height * 0.48f),
+                radius = size.maxDimension * 0.78f,
+            ),
+        )
+    }
+}
+
+@Composable
+private fun BrandEmblemJewel(
+    emblemAlpha: Float,
+    emblemScale: Float,
+    emblemFloatDp: Float,
+    auraBreath: Float,
+    rimSweepAngle: Float,
+    sheenProgress: Float,
+) {
+    val plinthShape = RoundedCornerShape(40.dp)
+    val logoShape = RoundedCornerShape(28.dp)
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(182.dp)
+            .alpha(emblemAlpha)
+            .scale(emblemScale)
+            .offset { IntOffset(0, emblemFloatDp.dp.roundToPx()) },
+    ) {
+        // Grounded sapphire ambient aura below the jewel
+        Box(
+            modifier = Modifier
+                .size(144.dp)
+                .offset(y = 14.dp)
+                .scale(auraBreath)
+                .background(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            ElectricAzure.copy(alpha = 0.34f),
+                            IceCyan.copy(alpha = 0.10f),
+                            Color.Transparent,
+                        ),
+                    ),
+                    shape = RoundedCornerShape(42.dp),
+                ),
+        )
+
+        // Recessed frosted-glass sapphire plinth (eliminates double white box framing)
+        Box(
+            modifier = Modifier
+                .size(164.dp)
+                .clip(plinthShape)
+                .background(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.085f),
+                            Color.White.copy(alpha = 0.025f),
+                        ),
+                    ),
                 )
-                Box(
-                    modifier = Modifier
-                        .size(4.5.dp)
-                        .clip(CircleShape)
-                        .background(Color.White),
+                .border(
+                    width = 0.9.dp,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.24f),
+                            IceCyan.copy(alpha = 0.12f),
+                            Color.White.copy(alpha = 0.04f),
+                        ),
+                    ),
+                    shape = plinthShape,
+                ),
+        )
+
+        // Single ultra-thin sweeping specular hairline rim (concentric radius 28 + 6 = 34.dp)
+        Canvas(modifier = Modifier.size(152.dp)) {
+            val stroke = 1.15.dp.toPx()
+            val corner = CornerRadius(34.dp.toPx(), 34.dp.toPx())
+            rotate(degrees = rimSweepAngle) {
+                drawRoundRect(
+                    brush = Brush.sweepGradient(
+                        colorStops = arrayOf(
+                            0.00f to Color.White.copy(alpha = 0.03f),
+                            0.58f to ElectricAzure.copy(alpha = 0.16f),
+                            0.82f to IceCyan.copy(alpha = 0.62f),
+                            0.94f to Color.White.copy(alpha = 0.86f),
+                            1.00f to Color.White.copy(alpha = 0.03f),
+                        ),
+                    ),
+                    topLeft = Offset(stroke / 2f, stroke / 2f),
+                    size = Size(size.width - stroke, size.height - stroke),
+                    cornerRadius = corner,
+                    style = Stroke(width = stroke),
+                )
+            }
+        }
+
+        // Full-bleed crisp brand mark clipped snugly so its built-in blue border forms the jewel edge
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(140.dp)
+                .shadow(
+                    elevation = 24.dp,
+                    shape = logoShape,
+                    ambientColor = ElectricAzure.copy(alpha = 0.42f),
+                    spotColor = Color.Black.copy(alpha = 0.60f),
+                )
+                .clip(logoShape)
+                .background(Color.White),
+        ) {
+            Image(
+                painter = painterResource(R.drawable.img_mubarak_logo_splash),
+                contentDescription = stringResource(R.string.cd_brand_logo),
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .scale(1.015f),
+            )
+
+            // Restrained diagonal glass sheen sweeping periodically over the logo surface
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val startX = size.width * (sheenProgress - 0.34f)
+                val endX = size.width * (sheenProgress + 0.34f)
+                drawRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.Transparent,
+                            Color.White.copy(alpha = 0.24f),
+                            Color.Transparent,
+                        ),
+                        start = Offset(startX, 0f),
+                        end = Offset(endX, size.height),
+                    ),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChronometerRefreshLoader(
+    loaderAlpha: Float,
+    loaderScale: Float,
+    orbitAngle: Float,
+    arcSweep: Float,
+    innerDashAngle: Float,
+    pulseProgress: Float,
+    iconAngle: Float,
+    dashEffect: PathEffect,
+    onClick: () -> Unit,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(116.dp)
+            .alpha(loaderAlpha)
+            .scale(loaderScale),
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val center = Offset(size.width / 2f, size.height / 2f)
+
+            // Gentle expanding sonar ring radiating outward
+            val pulseRadius = 32.dp.toPx() + (pulseProgress * 22.dp.toPx())
+            val pulseAlpha = (1f - pulseProgress) * 0.22f
+            drawCircle(
+                color = IceCyan.copy(alpha = pulseAlpha),
+                radius = pulseRadius,
+                center = center,
+                style = Stroke(width = 1.dp.toPx()),
+            )
+
+            // Precision 24-tick watchmaker bezel illuminating behind the comet tip
+            val tickInner = 47.dp.toPx()
+            val tickOuter = 51.dp.toPx()
+            val headAngle = (orbitAngle + arcSweep) % 360f
+            for (i in 0 until 24) {
+                val deg = i * 15f
+                val rawDiff = abs(((deg - headAngle + 540f) % 360f) - 180f)
+                val highlight = (1f - (rawDiff / 60f)).coerceIn(0f, 1f)
+                val isCardinal = (i % 6 == 0)
+                val rad = deg * (PI / 180.0)
+                val rIn = if (isCardinal) tickInner - 2.dp.toPx() else tickInner
+                val start = Offset(
+                    center.x + (cos(rad) * rIn).toFloat(),
+                    center.y + (sin(rad) * rIn).toFloat(),
+                )
+                val end = Offset(
+                    center.x + (cos(rad) * tickOuter).toFloat(),
+                    center.y + (sin(rad) * tickOuter).toFloat(),
+                )
+                val tickColor = if (highlight > 0.08f) {
+                    IceCyan.copy(alpha = 0.24f + (highlight * 0.72f))
+                } else {
+                    PlatinumIce.copy(alpha = if (isCardinal) 0.26f else 0.11f)
+                }
+                drawLine(
+                    color = tickColor,
+                    start = start,
+                    end = end,
+                    strokeWidth = if (isCardinal) 1.5.dp.toPx() else 0.9.dp.toPx(),
+                    cap = StrokeCap.Round,
                 )
             }
 
-            Spacer(modifier = Modifier.height(42.dp))
+            // Counter-rotating faint inner dashed ring
+            rotate(degrees = innerDashAngle, pivot = center) {
+                drawCircle(
+                    color = PlatinumIce.copy(alpha = 0.16f),
+                    radius = 32.dp.toPx(),
+                    center = center,
+                    style = Stroke(width = 0.9.dp.toPx(), pathEffect = dashEffect),
+                )
+            }
 
-            // Watchmaker precision chromatic orbital circular loader with rotating refresh medallion
+            // Recessed hairline track ring
+            val mainRadius = 39.5.dp.toPx()
+            val mainStroke = 2.8.dp.toPx()
+            val arcTopLeft = Offset(center.x - mainRadius, center.y - mainRadius)
+            val arcSize = Size(mainRadius * 2f, mainRadius * 2f)
+            drawCircle(
+                color = Color.White.copy(alpha = 0.10f),
+                radius = mainRadius,
+                center = center,
+                style = Stroke(width = mainStroke),
+            )
+
+            // Cohesive sapphire-cyan-platinum comet sweep dynamically aligned to the moving tip
+            val tipFraction = (arcSweep / 360f).coerceIn(0.18f, 0.85f)
+            val sapphireSweep = Brush.sweepGradient(
+                colorStops = arrayOf(
+                    0.00f to ElectricAzure.copy(alpha = 0.0f),
+                    (tipFraction * 0.42f) to ElectricAzure.copy(alpha = 0.68f),
+                    (tipFraction * 0.80f) to IceCyan,
+                    tipFraction to Color.White,
+                    1.00f to Color.White,
+                ),
+                center = center,
+            )
+
+            // Soft cobalt-cyan ambient glow behind active arc
+            rotate(degrees = orbitAngle - 8f, pivot = center) {
+                drawArc(
+                    brush = sapphireSweep,
+                    startAngle = 0f,
+                    sweepAngle = arcSweep * 0.94f,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    alpha = 0.30f,
+                    style = Stroke(width = mainStroke + 5.dp.toPx(), cap = StrokeCap.Round),
+                )
+            }
+
+            // Razor-crisp active orbiting arc
+            rotate(degrees = orbitAngle, pivot = center) {
+                drawArc(
+                    brush = sapphireSweep,
+                    startAngle = 0f,
+                    sweepAngle = arcSweep,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = Stroke(width = mainStroke, cap = StrokeCap.Round),
+                )
+            }
+
+            // Luminous pinpoint comet bead at leading arc tip
+            val tipRad = (orbitAngle + arcSweep) * (PI / 180.0)
+            val tip = Offset(
+                center.x + (cos(tipRad) * mainRadius).toFloat(),
+                center.y + (sin(tipRad) * mainRadius).toFloat(),
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(Color.White, IceCyan.copy(alpha = 0.68f), Color.Transparent),
+                    center = tip,
+                    radius = 8.dp.toPx(),
+                ),
+                radius = 8.dp.toPx(),
+                center = tip,
+            )
+            drawCircle(
+                color = Color.White,
+                radius = 2.2.dp.toPx(),
+                center = tip,
+            )
+        }
+
+        // Sleek frosted dark-sapphire glass medallion button (56.dp >= 48.dp touch target)
+        Surface(
+            modifier = Modifier
+                .size(56.dp)
+                .shadow(
+                    elevation = 16.dp,
+                    shape = CircleShape,
+                    ambientColor = ElectricAzure.copy(alpha = 0.45f),
+                    spotColor = Color.Black.copy(alpha = 0.55f),
+                )
+                .clip(CircleShape)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = ripple(bounded = true, color = IceCyan),
+                    role = Role.Button,
+                    onClick = onClick,
+                )
+                .testTag("splash_refresh_button"),
+            shape = CircleShape,
+            color = Color.Transparent,
+        ) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(120.dp)
-                    .alpha(loaderAlpha.value)
-                    .scale(loaderScale.value * tapBounce.value),
+                    .fillMaxSize()
+                    .background(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(MedallionTop, MedallionBottom),
+                        ),
+                    )
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = 0.34f),
+                                IceCyan.copy(alpha = 0.22f),
+                                Color.White.copy(alpha = 0.05f),
+                            ),
+                        ),
+                        shape = CircleShape,
+                    ),
             ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val center = Offset(size.width / 2f, size.height / 2f)
-
-                    // Subtle expanding radar signal ring
-                    val pingRadius = 38.dp.toPx() + (signalPing * 22.dp.toPx())
-                    val pingAlpha = (1f - signalPing) * 0.28f
-                    drawCircle(
-                        color = LuminousCyan.copy(alpha = pingAlpha),
-                        radius = pingRadius,
-                        center = center,
-                        style = Stroke(width = 1.2.dp.toPx()),
-                    )
-
-                    // Precision 24-tick chronometer bezel around the outer edge
-                    val tickInner = 50.dp.toPx()
-                    val tickOuter = 54.dp.toPx()
-                    val headAngle = (orbitAngle + arcSweep) % 360f
-                    for (i in 0 until 24) {
-                        val deg = i * 15f
-                        val rawDiff = abs(((deg - headAngle + 540f) % 360f) - 180f)
-                        val highlight = (1f - (rawDiff / 65f)).coerceIn(0f, 1f)
-                        val isCardinal = (i % 6 == 0)
-                        val rad = deg * (PI / 180.0)
-                        val rIn = if (isCardinal) tickInner - 1.5.dp.toPx() else tickInner
-                        val start = Offset(
-                            center.x + (cos(rad) * rIn).toFloat(),
-                            center.y + (sin(rad) * rIn).toFloat(),
-                        )
-                        val end = Offset(
-                            center.x + (cos(rad) * tickOuter).toFloat(),
-                            center.y + (sin(rad) * tickOuter).toFloat(),
-                        )
-                        val tickColor = if (highlight > 0.1f) {
-                            LuminousCyan.copy(alpha = 0.28f + highlight * 0.65f)
-                        } else {
-                            Color.White.copy(alpha = if (isCardinal) 0.24f else 0.12f)
-                        }
-                        drawLine(
-                            color = tickColor,
-                            start = start,
-                            end = end,
-                            strokeWidth = if (isCardinal) 1.6.dp.toPx() else 1.dp.toPx(),
-                            cap = StrokeCap.Round,
-                        )
-                    }
-
-                    // Counter-rotating faint inner dashed ring for depth
-                    rotate(degrees = innerDashAngle, pivot = center) {
-                        drawCircle(
-                            color = IceWhite.copy(alpha = 0.20f),
-                            radius = 33.5.dp.toPx(),
-                            center = center,
-                            style = Stroke(width = 1.dp.toPx(), pathEffect = dashEffect),
-                        )
-                    }
-
-                    // Hairline frosted glass track ring
-                    val mainStroke = 3.6.dp.toPx()
-                    val mainRadius = 42.dp.toPx()
-                    val mainTopLeft = Offset(center.x - mainRadius, center.y - mainRadius)
-                    val mainSize = Size(mainRadius * 2f, mainRadius * 2f)
-                    drawCircle(
-                        color = Color.White.copy(alpha = 0.14f),
-                        radius = mainRadius,
-                        center = center,
-                        style = Stroke(width = mainStroke),
-                    )
-
-                    val chromaticGlow = Brush.sweepGradient(
-                        colorStops = arrayOf(
-                            0.00f to LuminousCyan,
-                            0.18f to Color.White,
-                            0.38f to VividEmerald,
-                            0.62f to WarmGold,
-                            0.84f to SoftCoral,
-                            1.00f to LuminousCyan,
-                        ),
-                        center = center,
-                    )
-
-                    // Soft trailing aura behind the chromatic comet arc
-                    rotate(degrees = orbitAngle - 10f, pivot = center) {
-                        drawArc(
-                            brush = chromaticGlow,
-                            startAngle = 0f,
-                            sweepAngle = arcSweep * 0.92f,
-                            useCenter = false,
-                            topLeft = mainTopLeft,
-                            size = mainSize,
-                            alpha = 0.34f,
-                            style = Stroke(width = mainStroke + 5.5.dp.toPx(), cap = StrokeCap.Round),
-                        )
-                    }
-
-                    // Razor-crisp multi-color orbiting arc
-                    rotate(degrees = orbitAngle, pivot = center) {
-                        drawArc(
-                            brush = chromaticGlow,
-                            startAngle = 0f,
-                            sweepAngle = arcSweep,
-                            useCenter = false,
-                            topLeft = mainTopLeft,
-                            size = mainSize,
-                            style = Stroke(width = mainStroke, cap = StrokeCap.Round),
-                        )
-                    }
-
-                    // Brilliant white leading comet bead riding at the arc tip
-                    val tipRad = (orbitAngle + arcSweep) * (PI / 180.0)
-                    val tip = Offset(
-                        center.x + (cos(tipRad) * mainRadius).toFloat(),
-                        center.y + (sin(tipRad) * mainRadius).toFloat(),
-                    )
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(Color.White, LuminousCyan.copy(alpha = 0.72f), Color.Transparent),
-                            center = tip,
-                            radius = 10.dp.toPx(),
-                        ),
-                        radius = 10.dp.toPx(),
-                        center = tip,
-                    )
-                    drawCircle(
-                        color = Color.White,
-                        radius = 2.8.dp.toPx(),
-                        center = tip,
-                    )
-                }
-
-                // Tappable pure-white porcelain medallion with smooth-rotating royal blue refresh icon
-                Surface(
+                Icon(
+                    imageVector = Icons.Rounded.Refresh,
+                    contentDescription = stringResource(R.string.cd_splash_refresh),
+                    tint = PlatinumIce,
                     modifier = Modifier
-                        .size(60.dp)
-                        .shadow(
-                            elevation = 20.dp,
-                            shape = CircleShape,
-                            ambientColor = LuminousCyan.copy(alpha = 0.38f),
-                            spotColor = Color.Black.copy(alpha = 0.50f),
-                        )
-                        .clip(CircleShape)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = ripple(bounded = true, color = BrandRoyalBlue),
-                            role = Role.Button,
-                            onClick = {
-                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                scope.launch {
-                                    launch {
-                                        tapBounce.animateTo(0.86f, tween(80))
-                                        tapBounce.animateTo(
-                                            1f,
-                                            spring(
-                                                dampingRatio = Spring.DampingRatioMediumBouncy,
-                                                stiffness = Spring.StiffnessMedium,
-                                            ),
-                                        )
-                                    }
-                                    tapSpin.animateTo(
-                                        targetValue = tapSpin.value + 360f,
-                                        animationSpec = tween(480, easing = SilkEase),
-                                    )
-                                }
-                                onRefreshClick()
-                            },
-                        )
-                        .testTag("splash_refresh_button"),
-                    shape = CircleShape,
-                    color = Color.White,
-                    border = BorderStroke(1.4.dp, IceWhite),
-                ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Icon(
-                            imageVector = Icons.Rounded.Refresh,
-                            contentDescription = stringResource(R.string.cd_splash_refresh),
-                            tint = BrandRoyalBlue,
-                            modifier = Modifier
-                                .size(27.dp)
-                                .rotate(iconSpin + tapSpin.value),
-                        )
-                    }
-                }
+                        .size(25.dp)
+                        .rotate(iconAngle),
+                )
             }
         }
     }

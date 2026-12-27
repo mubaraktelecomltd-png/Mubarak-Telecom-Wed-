@@ -100,6 +100,7 @@ class MubkJsBridge(
     private val onHeaderInfoSynced: (brandTitle: String, avatarUrl: String?, logoUrl: String?, unreadCount: Int) -> Unit = { _, _, _, _ -> },
     private val onRequestContactPicker: () -> Unit = {},
     @Volatile var tokenSnapshot: String = "",
+    @Volatile var lastSyncedFcmToken: String? = null,
     @Volatile var isAllowedOrigin: Boolean = false,
     @Volatile var hasNotificationPermission: Boolean = false,
     @Volatile var isBiometricSupported: Boolean = false,
@@ -174,10 +175,17 @@ class MubkJsBridge(
         if (!isAllowedOrigin) return
         val safeDetail = detail.take(120)
         if (ok) {
-            Log.i("FcmSync", "Synced via $endpoint (HTTP $statusCode): $safeDetail")
+            lastSyncedFcmToken = tokenSnapshot
+            Log.i("FcmSync", "Single token synced once via $endpoint (HTTP $statusCode): $safeDetail")
         } else {
             Log.w("FcmSync", "Sync failed via $endpoint (HTTP $statusCode): $safeDetail")
         }
+    }
+
+    @JavascriptInterface
+    fun resetFcmSyncState() {
+        if (!isAllowedOrigin) return
+        lastSyncedFcmToken = null
     }
 
     @JavascriptInterface
@@ -378,6 +386,7 @@ fun injectWebViewCompatibilityFixes(
                             subStyle.id = 'mubk-subpage-header-style';
                             subStyle.textContent =
                                 '#sharedProHeader, .pro-topbar, #persistentAppHeader, .app-header, ' +
+                                '#flxFixedHeader, .pro-header, header.pro-header, ' +
                                 'body > header, header.topbar, header.navbar, .subpage-topbar, .page-topbar, .mobile-header, ' +
                                 '[data-mubk-hidden-header="1"] {' +
                                     'display: none !important;' +
@@ -1605,7 +1614,13 @@ fun dispatchFcmTokenToWebView(webView: WebView, jsBridge: MubkJsBridge) {
                         if (action.indexOf('/logout') !== -1) {
                             attachLogoutToken(form);
                             window.__MUBK_TOKEN_SYNCED__ = null;
+                            try { sessionStorage.removeItem('mubk_fcm_synced_token'); } catch (err) {}
                             try { sessionStorage.removeItem('mubk_login_notice_shown'); } catch (err) {}
+                            try {
+                                if (window.MubkApp && typeof window.MubkApp.resetFcmSyncState === 'function') {
+                                    window.MubkApp.resetFcmSyncState();
+                                }
+                            } catch (err) {}
                         }
                     }, true);
                 }
@@ -1624,22 +1639,30 @@ fun dispatchFcmTokenToWebView(webView: WebView, jsBridge: MubkJsBridge) {
                 path.indexOf('/uaer-apps') === 0 ||
                 path.indexOf('/app') === 0;
 
-            // Reset per-user client notice & token flags when on auth/login pages so next user re-binds cleanly
+            // Reset per-session sync flag on auth/login pages so next login binds the single token ONCE
             if (isPublicOrAuthPage) {
                 window.__MUBK_TOKEN_SYNCED__ = null;
+                try { sessionStorage.removeItem('mubk_fcm_synced_token'); } catch (err) {}
+                try {
+                    if (window.MubkApp && typeof window.MubkApp.resetFcmSyncState === 'function') {
+                        window.MubkApp.resetFcmSyncState();
+                    }
+                } catch (err) {}
                 if (path.indexOf('/user/login') === 0 || path === '/login' || path.indexOf('/user/register') === 0) {
                     try { sessionStorage.removeItem('mubk_login_notice_shown'); } catch (err) {}
                 }
                 return;
             }
 
-            // Sync to MySQL fcm_tokens only after login AND notification permission is granted
+            // Sync the single device FCM token ONCE per login session (never re-POST on icon clicks or subpages)
             if (!$permissionGranted) {
                 return;
             }
 
             if (!path.startsWith('/user/')) return;
-            if (window.__MUBK_TOKEN_SYNCED__ === payload.fcm_token) return;
+            var sessionSynced = '';
+            try { sessionSynced = sessionStorage.getItem('mubk_fcm_synced_token') || ''; } catch (e) {}
+            if (window.__MUBK_TOKEN_SYNCED__ === payload.fcm_token || sessionSynced === payload.fcm_token) return;
             if (window.__MUBK_TOKEN_SYNC_IN_FLIGHT__) return;
 
             function readCookie(name) {
@@ -1695,6 +1718,7 @@ fun dispatchFcmTokenToWebView(webView: WebView, jsBridge: MubkJsBridge) {
                     return res.json().then(function(data) {
                         if (data && data.status === true) {
                             window.__MUBK_TOKEN_SYNCED__ = payload.fcm_token;
+                            try { sessionStorage.setItem('mubk_fcm_synced_token', payload.fcm_token); } catch (e) {}
                             report(true, status, endpoint, data.message || 'ok');
                             return true;
                         }
@@ -1965,7 +1989,16 @@ fun createConfiguredWebView(
                         }, 300L)
                     }
                     dispatchBiometricStatusToWebView(view, jsBridge)
-                    dispatchFcmTokenToWebView(view, jsBridge)
+                    val isAuthOrLogin = PortalConfig.isAuthOrPublicPath(currentUrl)
+                    if (isAuthOrLogin) {
+                        jsBridge.lastSyncedFcmToken = null
+                        dispatchFcmTokenToWebView(view, jsBridge)
+                    } else if (
+                        jsBridge.tokenSnapshot.isNotBlank() &&
+                        jsBridge.lastSyncedFcmToken != jsBridge.tokenSnapshot
+                    ) {
+                        dispatchFcmTokenToWebView(view, jsBridge)
+                    }
                 }
             }
         }

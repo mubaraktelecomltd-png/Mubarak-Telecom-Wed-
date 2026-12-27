@@ -69,10 +69,10 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                 _uiState.update { it.copy(biometricPromptShown = shown) }
             }
         }
-        refreshEnvironmentStatus()
+        refreshEnvironmentStatus(fetchToken = true)
     }
 
-    fun refreshEnvironmentStatus() {
+    fun refreshEnvironmentStatus(fetchToken: Boolean = false) {
         val hasPerm = NotificationHelper.hasNotificationPermission(app)
         val fcmStatus = NotificationHelper.getFcmConfigStatus(app)
         val biometricSupported = BiometricHelper.canAuthenticate(app)
@@ -83,12 +83,19 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                 isBiometricSupported = biometricSupported,
             )
         }
-        if (fcmStatus == com.example.data.FcmConfigStatus.CONFIGURED) {
-            refreshFcmToken()
+        if (fetchToken && fcmStatus == com.example.data.FcmConfigStatus.CONFIGURED) {
+            refreshFcmToken(force = _uiState.value.fcmToken.isNullOrBlank())
         }
     }
 
-    fun refreshFcmToken() {
+    fun refreshFcmToken(force: Boolean = false) {
+        // Reuse the single collected token instead of re-fetching on every click/service action
+        if (!force && !_uiState.value.fcmToken.isNullOrBlank()) {
+            return
+        }
+        if (_uiState.value.isRefreshingToken) {
+            return
+        }
         viewModelScope.launch {
             _uiState.update { it.copy(isRefreshingToken = true) }
             val status = NotificationHelper.getFcmConfigStatus(app)
@@ -114,7 +121,7 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
     fun selectTab(tab: MainTab) {
         _uiState.update { it.copy(activeTab = tab) }
         if (tab == MainTab.SETUP || tab == MainTab.ALERTS) {
-            refreshEnvironmentStatus()
+            refreshEnvironmentStatus(fetchToken = false)
         }
     }
 
