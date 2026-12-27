@@ -25,9 +25,19 @@ class PortalStore(private val context: Context) {
     private val biometricLockEnabledKey = booleanPreferencesKey("biometric_lock_enabled")
     private val biometricPromptShownKey = booleanPreferencesKey("biometric_prompt_shown")
     private val biometricPromptCountKey = intPreferencesKey("biometric_prompt_count")
+    private val siteBrandTitleKey = stringPreferencesKey("site_brand_title")
+    private val siteLogoUrlKey = stringPreferencesKey("site_logo_url")
 
     val fcmTokenFlow: Flow<String?> = context.portalDataStore.data.map { prefs ->
         prefs[fcmTokenKey]?.takeIf { it.isNotBlank() }
+    }
+
+    val siteBrandTitleFlow: Flow<String?> = context.portalDataStore.data.map { prefs ->
+        prefs[siteBrandTitleKey]?.takeIf { it.isNotBlank() }
+    }
+
+    val siteLogoUrlFlow: Flow<String?> = context.portalDataStore.data.map { prefs ->
+        prefs[siteLogoUrlKey]?.takeIf { it.isNotBlank() }
     }
 
     val startPageFlow: Flow<StartPageOption> = context.portalDataStore.data.map { prefs ->
@@ -59,6 +69,25 @@ class PortalStore(private val context: Context) {
         if (token.isBlank()) return
         context.portalDataStore.edit { prefs ->
             prefs[fcmTokenKey] = token.trim()
+        }
+    }
+
+    suspend fun saveSiteBrandTitle(title: String) {
+        val clean = title.trim().take(48)
+        if (clean.isBlank()) return
+        context.portalDataStore.edit { prefs ->
+            if (prefs[siteBrandTitleKey] != clean) {
+                prefs[siteBrandTitleKey] = clean
+            }
+        }
+    }
+
+    suspend fun saveSiteLogoUrl(url: String) {
+        val clean = url.trim().takeIf { it.startsWith("https://") && it.length <= 512 } ?: return
+        context.portalDataStore.edit { prefs ->
+            if (prefs[siteLogoUrlKey] != clean) {
+                prefs[siteLogoUrlKey] = clean
+            }
         }
     }
 

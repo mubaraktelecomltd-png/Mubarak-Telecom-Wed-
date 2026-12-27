@@ -48,6 +48,36 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         viewModelScope.launch {
+            store.siteBrandTitleFlow.collect { savedBrand ->
+                if (!savedBrand.isNullOrBlank()) {
+                    _uiState.update { state ->
+                        if (state.headerState.brandTitle.isBlank()) {
+                            state.copy(
+                                headerState = state.headerState.copy(brandTitle = savedBrand)
+                            )
+                        } else {
+                            state
+                        }
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
+            store.siteLogoUrlFlow.collect { savedLogo ->
+                if (!savedLogo.isNullOrBlank()) {
+                    _uiState.update { state ->
+                        if (state.headerState.logoUrl.isNullOrBlank()) {
+                            state.copy(
+                                headerState = state.headerState.copy(logoUrl = savedLogo)
+                            )
+                        } else {
+                            state
+                        }
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
             store.startPageFlow.collect { option ->
                 _uiState.update { it.copy(startPage = option) }
             }
@@ -208,7 +238,9 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
         val cleanBrand = brandTitle.trim().take(48)
         val cleanAvatar = avatarUrl?.trim()?.takeIf { it.startsWith("https://") }
         val cleanLogo = logoUrl?.trim()?.takeIf { it.startsWith("https://") }
-        val safeUnread = unreadCount.coerceIn(0, 999)
+        val previous = _uiState.value.headerState
+        val brandChanged = cleanBrand.isNotBlank() && cleanBrand != previous.brandTitle
+        val logoChanged = cleanLogo != null && cleanLogo != previous.logoUrl
         _uiState.update { state ->
             val current = state.headerState
             state.copy(
@@ -216,9 +248,23 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                     brandTitle = cleanBrand.ifBlank { current.brandTitle },
                     avatarUrl = cleanAvatar ?: current.avatarUrl,
                     logoUrl = cleanLogo ?: current.logoUrl,
-                    unreadNoticeCount = safeUnread,
+                    unreadNoticeCount = if (unreadCount >= 0) {
+                        unreadCount.coerceIn(0, 999)
+                    } else {
+                        current.unreadNoticeCount
+                    },
                 )
             )
+        }
+        if (brandChanged) {
+            viewModelScope.launch {
+                store.saveSiteBrandTitle(cleanBrand)
+            }
+        }
+        if (logoChanged && cleanLogo != null) {
+            viewModelScope.launch {
+                store.saveSiteLogoUrl(cleanLogo)
+            }
         }
     }
 

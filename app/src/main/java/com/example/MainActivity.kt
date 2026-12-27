@@ -88,9 +88,11 @@ import com.example.ui.screens.PortalScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.createConfiguredWebView
 import com.example.ui.screens.dispatchBiometricStatusToWebView
-import com.example.ui.screens.dispatchPickedContactToWebView
 import com.example.ui.screens.dispatchFcmTokenToWebView
+import com.example.ui.screens.dispatchPickedContactToWebView
+import com.example.ui.screens.dispatchPinPageBiometricBridge
 import com.example.ui.screens.invokeBiometricJsCallback
+import com.example.ui.screens.registerNativeBiometricWithPortal
 import com.example.ui.theme.MubkPortalTheme
 import com.example.util.NetworkMonitor
 import kotlinx.coroutines.delay
@@ -350,6 +352,12 @@ private fun MubarakTelecomApp(
                             }
                         },
                         onError = { errorCode, message ->
+                            if (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON) {
+                                webViewRef?.let { wv ->
+                                    invokeBiometricJsCallback(wv, callbackName, false, "PIN_FALLBACK")
+                                }
+                                return@authenticate
+                            }
                             if (errorCode == BiometricPrompt.ERROR_NO_BIOMETRICS) {
                                 coroutineScope.launch {
                                     val result = snackbarHostState.showSnackbar(
@@ -477,6 +485,7 @@ private fun MubarakTelecomApp(
         jsBridge.isBiometricLockEnabledFlag = uiState.isBiometricLockEnabled
         jsBridge.biometricPromptCountValue = uiState.biometricPromptCount
         dispatchBiometricStatusToWebView(webView, jsBridge)
+        dispatchPinPageBiometricBridge(webView, jsBridge)
     }
 
     // Keep JS bridge synced and push the single login FCM token ONCE per session
@@ -700,6 +709,9 @@ private fun MubarakTelecomApp(
                     activity = activity,
                     onSuccess = {
                         viewModel.enableBiometricLock()
+                        webViewRef?.let { wv ->
+                            registerNativeBiometricWithPortal(wv, jsBridge)
+                        }
                         coroutineScope.launch {
                             snackbarHostState.showSnackbar(
                                 context.getString(R.string.biometric_msg_enabled)

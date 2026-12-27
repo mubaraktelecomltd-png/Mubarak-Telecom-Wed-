@@ -24,11 +24,9 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -70,7 +68,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
@@ -123,7 +120,7 @@ class MubkJsBridge(
         val safeBrand = brandTitle.trim().take(48)
         val safeAvatar = avatarUrl.trim().takeIf { it.startsWith("https://") && it.length <= 512 }
         val safeLogo = logoUrl.trim().takeIf { it.startsWith("https://") && it.length <= 512 }
-        val safeUnread = unreadCount.coerceIn(0, 999)
+        val safeUnread = if (unreadCount < 0) -1 else unreadCount.coerceIn(0, 999)
         onHeaderInfoSynced(safeBrand, safeAvatar, safeLogo, safeUnread)
     }
 
@@ -1175,39 +1172,10 @@ fun injectWebViewCompatibilityFixes(
                 }
                 syncHeaderOffsetVar();
 
-                // Sync live dashboard brand name, avatar, logo & unread notice count into persistent native header
-                function pushHeaderInfoToNative() {
-                    try {
-                        if (!window.MubkApp || typeof window.MubkApp.syncHeaderInfo !== 'function') return;
-                        var brandEl = document.querySelector('#persistentAppHeader .header-brand, .app-header .header-brand');
-                        var avatarImg = document.querySelector('#persistentAppHeader .avatar-ring img, .app-header .avatar-ring img');
-                        var logoImg = document.querySelector('#persistentAppHeader .pro-level-btn img, .app-header .pro-level-btn img');
-                        var badgeEl = document.querySelector('#persistentAppHeader .pro-notif-badge, .app-header .pro-notif-badge');
-                        var brandText = brandEl ? (brandEl.textContent || '').trim() : '';
-                        var avatarSrc = '';
-                        if (avatarImg && avatarImg.getAttribute('src') && avatarImg.style.display !== 'none') {
-                            avatarSrc = avatarImg.src || avatarImg.getAttribute('src') || '';
-                        }
-                        var logoSrc = '';
-                        if (logoImg && logoImg.getAttribute('src') && logoImg.style.display !== 'none') {
-                            logoSrc = logoImg.src || logoImg.getAttribute('src') || '';
-                        }
-                        var unreadCount = 0;
-                        if (badgeEl && badgeEl.style.display !== 'none') {
-                            var parsed = parseInt((badgeEl.textContent || '').trim(), 10);
-                            if (!isNaN(parsed) && parsed > 0) unreadCount = parsed;
-                        }
-                        window.MubkApp.syncHeaderInfo(brandText, avatarSrc, logoSrc, unreadCount);
-                    } catch (err) {}
-                }
-                pushHeaderInfoToNative();
-                setTimeout(pushHeaderInfoToNative, 450);
-
-                var badgeNode = document.querySelector('#persistentAppHeader .pro-notif-badge, .app-header .pro-notif-badge');
-                if (badgeNode && !badgeNode.__mubkBadgeObserved && typeof MutationObserver !== 'undefined') {
-                    badgeNode.__mubkBadgeObserved = true;
-                    var badgeObs = new MutationObserver(function() { pushHeaderInfoToNative(); });
-                    badgeObs.observe(badgeNode, { childList: true, characterData: true, attributes: true, subtree: true });
+                // Re-trigger global live header sync helper when dashboard DOM settles
+                if (typeof window.__mubkPushHeaderInfo === 'function') {
+                    window.__mubkPushHeaderInfo();
+                    setTimeout(window.__mubkPushHeaderInfo, 450);
                 }
 
                 // Inline style safety net whenever any modal opens (below header + zero WebView flex collapse)
@@ -1540,6 +1508,363 @@ fun dispatchBiometricStatusToWebView(webView: WebView, jsBridge: MubkJsBridge) {
     }
 }
 
+fun dispatchPinPageBiometricBridge(webView: WebView, jsBridge: MubkJsBridge) {
+    if (!jsBridge.isAllowedOrigin) return
+    val supported = jsBridge.isBiometricSupported
+    val hasHardware = jsBridge.hasBiometricHardwareFlag
+    val isEnrolled = jsBridge.isBiometricEnrolledFlag
+    val script = """
+        (function() {
+            try {
+                var path = (window.location.pathname || '').toLowerCase();
+                var isPinPage = path.indexOf('/user/pin-verify') === 0 ||
+                    path.indexOf('/user/quick-pin-login') === 0;
+                var isLoginPage = path.indexOf('/user/login') === 0 || path === '/login';
+                if (!isPinPage && !isLoginPage) return;
+
+                var hasBio = $supported;
+                var hasHw = $hasHardware;
+                var enrolled = $isEnrolled;
+
+                function readCsrf() {
+                    var meta = document.querySelector('meta[name="csrf-token"]');
+                    if (meta && meta.content) return meta.content;
+                    var inp = document.querySelector('input[name="_token"]');
+                    return (inp && inp.value) ? inp.value : '';
+                }
+
+                function getNativeCredentialId() {
+                    var devId = '';
+                    try {
+                        if (window.MubkApp && typeof window.MubkApp.getDeviceId === 'function') {
+                            devId = window.MubkApp.getDeviceId() || '';
+                        }
+                    } catch (e) {}
+                    if (!devId) {
+                        try { devId = localStorage.getItem('mt_device_id') || ''; } catch (e) {}
+                    }
+                    if (!devId) devId = 'android_device';
+                    return 'mubk_native_' + devId;
+                }
+
+                function detectUsername() {
+                    var uInp = document.querySelector('input[name="username"], input[name="phone"], input[name="email"]');
+                    if (uInp && uInp.value && uInp.value.trim()) return uInp.value.trim();
+                    var badge = document.querySelector('.user span, .user-chip span');
+                    if (badge && badge.textContent && badge.textContent.trim()) return badge.textContent.trim();
+                    return '';
+                }
+
+                function focusPinInput() {
+                    var pin = document.getElementById('pinInputField') ||
+                        document.querySelector('input[name="pin"]');
+                    if (pin) {
+                        try { pin.focus(); } catch (e) {}
+                    }
+                }
+
+                function setBioStatus(msg, cls) {
+                    var el = document.getElementById('bioStatus');
+                    if (!el) return;
+                    el.textContent = msg;
+                    el.className = 'bio-note' + (cls ? ' ' + cls : '');
+                }
+
+                function setBioDisabled(disabled) {
+                    var btn = document.getElementById('bioTriggerBtn');
+                    if (btn) btn.disabled = !!disabled;
+                }
+
+                // Hide broken WebAuthn fingerprint controls completely on PIN-only devices (no sensor)
+                if (isPinPage && !hasHw) {
+                    var bBtn = document.getElementById('bioTriggerBtn');
+                    var bStatus = document.getElementById('bioStatus');
+                    var orDivider = document.querySelector('.or');
+                    if (bBtn) bBtn.style.setProperty('display', 'none', 'important');
+                    if (bStatus) bStatus.style.setProperty('display', 'none', 'important');
+                    if (orDivider) orDivider.style.setProperty('display', 'none', 'important');
+                    focusPinInput();
+                    return;
+                }
+
+                // Update helper text on PIN page for ready / not-enrolled sensors
+                if (isPinPage) {
+                    if (hasBio) {
+                        setBioStatus('ফিঙ্গারপ্রিন্ট অথবা PIN দিয়ে সরাসরি লগইন করুন।', '');
+                    } else if (hasHw && !enrolled) {
+                        setBioStatus('ফোনের Settings → Security থেকে ফিঙ্গারপ্রিন্ট যোগ করুন অথবা PIN দিন।', '');
+                    }
+                }
+
+                // Callback invoked directly by Android MubkApp.requestBiometricAuth
+                window.__mubkPinBioCallback = function(success, message) {
+                    if (!success) {
+                        setBioDisabled(false);
+                        if (message === 'PIN_FALLBACK') {
+                            setBioStatus('PIN লিখে লগইন করুন।', '');
+                        } else if (message) {
+                            setBioStatus(message, 'err');
+                        } else {
+                            setBioStatus('ফিঙ্গারপ্রিন্ট বাতিল হয়েছে। PIN ব্যবহার করুন।', 'err');
+                        }
+                        focusPinInput();
+                        return;
+                    }
+
+                    setBioStatus('ফিঙ্গারপ্রিন্ট যাচাই সম্পন্ন, ড্যাশবোর্ডে নেওয়া হচ্ছে…', 'ok');
+                    var credId = getNativeCredentialId();
+                    var uname = detectUsername();
+                    var csrf = readCsrf();
+                    var payload = { credential_id: credId };
+                    if (uname) payload.username = uname;
+
+                    fetch('/user/fingerprint-login', {
+                        method: 'POST',
+                        credentials: 'same-origin',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': csrf,
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        body: JSON.stringify(payload)
+                    })
+                    .then(function(res) {
+                        return res.json().catch(function() { return {}; }).then(function(data) {
+                            return { ok: res.ok, status: res.status, data: data };
+                        });
+                    })
+                    .then(function(result) {
+                        var d = result.data || {};
+                        if (result.ok && (d.ok || d.verified)) {
+                            window.location.href = d.redirect_url || '/user/dashboard';
+                        } else {
+                            setBioDisabled(false);
+                            setBioStatus(d.message || 'লগইন সম্পন্ন হয়নি। অনুগ্রহ করে PIN ব্যবহার করুন।', 'err');
+                            focusPinInput();
+                        }
+                    })
+                    .catch(function() {
+                        setBioDisabled(false);
+                        setBioStatus('নেটওয়ার্ক সমস্যা হয়েছে। PIN দিয়ে চেষ্টা করুন।', 'err');
+                        focusPinInput();
+                    });
+                };
+
+                function startNativeFingerprint() {
+                    if (!window.MubkApp || typeof window.MubkApp.requestBiometricAuth !== 'function') {
+                        return false;
+                    }
+                    setBioDisabled(true);
+                    setBioStatus('ফিঙ্গারপ্রিন্ট সেন্সরে আঙুল দিন…', '');
+                    try {
+                        window.MubkApp.requestBiometricAuth('__mubkPinBioCallback');
+                        return true;
+                    } catch (e) {
+                        setBioDisabled(false);
+                        return false;
+                    }
+                }
+
+                // Provide compatible bridge aliases expected by pin-verify.blade.php
+                window.Android = window.Android || {};
+                window.Android.authenticateBiometric = function() {
+                    startNativeFingerprint();
+                };
+                window.BiometricBridge = window.BiometricBridge || {};
+                window.BiometricBridge.authenticate = function() {
+                    startNativeFingerprint();
+                };
+
+                // Override click on #bioTriggerBtn in capture phase so it never falls back to broken WebAuthn
+                if (!window.__MUBK_PIN_BIO_HOOKED__) {
+                    window.__MUBK_PIN_BIO_HOOKED__ = true;
+                    document.addEventListener('click', function(ev) {
+                        var target = ev.target && ev.target.closest
+                            ? ev.target.closest('#bioTriggerBtn, .bio, [data-biometric-login], button[id*="bio" i], button[id*="finger" i]')
+                            : null;
+                        if (!target) return;
+                        if (startNativeFingerprint()) {
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+                        }
+                    }, true);
+                }
+            } catch (e) {}
+        })();
+    """.trimIndent()
+    webView.post {
+        runCatching {
+            webView.evaluateJavascript(script, null)
+        }
+    }
+}
+
+fun registerNativeBiometricWithPortal(webView: WebView, jsBridge: MubkJsBridge) {
+    if (!jsBridge.isAllowedOrigin) return
+    val script = """
+        (function() {
+            try {
+                var meta = document.querySelector('meta[name="csrf-token"]');
+                var inp = document.querySelector('input[name="_token"]');
+                var csrf = (meta && meta.content) ? meta.content : ((inp && inp.value) ? inp.value : '');
+                var devId = '';
+                try {
+                    if (window.MubkApp && typeof window.MubkApp.getDeviceId === 'function') {
+                        devId = window.MubkApp.getDeviceId() || '';
+                    }
+                } catch (e) {}
+                if (!devId) devId = 'android_device';
+                fetch('/user/biometric/register', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrf,
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: JSON.stringify({ credential_id: 'mubk_native_' + devId })
+                }).catch(function() {});
+            } catch (e) {}
+        })();
+    """.trimIndent()
+    webView.post {
+        runCatching {
+            webView.evaluateJavascript(script, null)
+        }
+    }
+}
+
+fun dispatchLiveHeaderSync(webView: WebView, jsBridge: MubkJsBridge) {
+    if (!jsBridge.isAllowedOrigin) return
+    val script = """
+        (function() {
+            function isGenericPageWord(txt) {
+                if (!txt) return true;
+                var lower = txt.toLowerCase().trim();
+                var blocked = [
+                    'dashboard', 'home', 'login', 'sign in', 'log in', 'register',
+                    'sign up', 'verify', 'security verification', 'pin verify',
+                    'flexiload', 'recharge', 'send money', 'transfer', 'history',
+                    'profile', 'settings', 'add balance', 'add money', 'drive pack',
+                    'regular pack', 'pay bill', 'notifications', 'notice', 'talikhata',
+                    'demo5.mubkbd.top', 'localhost', '404', '500', 'error', 'loading'
+                ];
+                return blocked.indexOf(lower) !== -1;
+            }
+            function resolveLiveSiteName() {
+                var brandSelectors = [
+                    '#persistentAppHeader .header-brand',
+                    '.app-header .header-brand',
+                    '#sharedProHeader .brand-text',
+                    '.pro-topbar .brand-text',
+                    '.pro-header .brand-text',
+                    'header .brand-text',
+                    '[data-site-name]',
+                    '.brand-name'
+                ];
+                for (var i = 0; i < brandSelectors.length; i++) {
+                    var el = document.querySelector(brandSelectors[i]);
+                    if (el) {
+                        var attrVal = (el.getAttribute('data-site-name') || '').trim();
+                        var txt = (attrVal || el.textContent || '').replace(/\s+/g, ' ').trim();
+                        if (txt && txt.length >= 2 && !isGenericPageWord(txt)) {
+                            return txt;
+                        }
+                    }
+                }
+                var metaApp = document.querySelector('meta[name="application-name"], meta[property="og:site_name"]');
+                if (metaApp && metaApp.content) {
+                    var mTxt = metaApp.content.replace(/\s+/g, ' ').trim();
+                    if (mTxt && mTxt.length >= 2 && !isGenericPageWord(mTxt)) {
+                        return mTxt;
+                    }
+                }
+                var logoBox = document.querySelector('.company-logo-box[title]');
+                if (logoBox) {
+                    var tAttr = (logoBox.getAttribute('title') || '').replace(/\s+/g, ' ').trim();
+                    if (tAttr && tAttr.length >= 2 && !isGenericPageWord(tAttr)) {
+                        return tAttr;
+                    }
+                }
+                var logoAlt = document.querySelector('.company-logo-box img[alt]');
+                if (logoAlt) {
+                    var aAttr = (logoAlt.getAttribute('alt') || '').replace(/\s+/g, ' ').trim();
+                    if (aAttr && aAttr.length >= 2 && !isGenericPageWord(aAttr)) {
+                        return aAttr;
+                    }
+                }
+                var rawTitle = (document.title || '').replace(/\s+/g, ' ').trim();
+                if (rawTitle) {
+                    var parts = rawTitle.split(/\s*[·|—–]\s*|\s+-\s+/);
+                    for (var p = parts.length - 1; p >= 0; p--) {
+                        var seg = (parts[p] || '').trim();
+                        if (seg && seg.length >= 2 && !isGenericPageWord(seg)) {
+                            return seg;
+                        }
+                    }
+                }
+                return '';
+            }
+            function pushHeaderInfoToNative() {
+                try {
+                    if (!window.MubkApp || typeof window.MubkApp.syncHeaderInfo !== 'function') return;
+                    var brandText = resolveLiveSiteName();
+                    var avatarImg = document.querySelector('#persistentAppHeader .avatar-ring img, .app-header .avatar-ring img, .pro-topbar .avatar-ring img');
+                    var logoImg = document.querySelector('#persistentAppHeader .pro-level-btn img, .app-header .pro-level-btn img, .company-logo-box img');
+                    var badgeEl = document.querySelector('#persistentAppHeader .pro-notif-badge, .app-header .pro-notif-badge');
+                    var avatarSrc = '';
+                    if (avatarImg && avatarImg.getAttribute('src') && avatarImg.style.display !== 'none') {
+                        avatarSrc = avatarImg.src || avatarImg.getAttribute('src') || '';
+                    }
+                    var logoSrc = '';
+                    if (logoImg && logoImg.getAttribute('src') && logoImg.style.display !== 'none') {
+                        logoSrc = logoImg.src || logoImg.getAttribute('src') || '';
+                    }
+                    var unreadCount = -1;
+                    if (badgeEl) {
+                        unreadCount = 0;
+                        if (badgeEl.style.display !== 'none') {
+                            var parsed = parseInt((badgeEl.textContent || '').trim(), 10);
+                            if (!isNaN(parsed) && parsed > 0) unreadCount = parsed;
+                        }
+                    }
+                    if (brandText || avatarSrc || logoSrc || unreadCount >= 0) {
+                        window.MubkApp.syncHeaderInfo(brandText, avatarSrc, logoSrc, unreadCount);
+                    }
+                } catch (err) {}
+            }
+            window.__mubkPushHeaderInfo = pushHeaderInfoToNative;
+            pushHeaderInfoToNative();
+            setTimeout(pushHeaderInfoToNative, 450);
+            setTimeout(pushHeaderInfoToNative, 1200);
+            try {
+                if (typeof MutationObserver !== 'undefined') {
+                    var badgeNode = document.querySelector('#persistentAppHeader .pro-notif-badge, .app-header .pro-notif-badge');
+                    if (badgeNode && !badgeNode.__mubkBadgeObserved) {
+                        badgeNode.__mubkBadgeObserved = true;
+                        new MutationObserver(function() { pushHeaderInfoToNative(); })
+                            .observe(badgeNode, { childList: true, characterData: true, attributes: true, subtree: true });
+                    }
+                    var brandNode = document.querySelector('#persistentAppHeader .header-brand, .app-header .header-brand, #sharedProHeader .brand-text, .pro-topbar .brand-text');
+                    if (brandNode && !brandNode.__mubkBrandObserved) {
+                        brandNode.__mubkBrandObserved = true;
+                        new MutationObserver(function() { pushHeaderInfoToNative(); })
+                            .observe(brandNode, { childList: true, characterData: true, subtree: true });
+                    }
+                }
+            } catch (err) {}
+        })();
+    """.trimIndent()
+    webView.post {
+        runCatching {
+            webView.evaluateJavascript(script, null)
+        }
+    }
+}
+
 fun invokeBiometricJsCallback(webView: WebView, callbackName: String, success: Boolean, message: String = "") {
     val safeName = callbackName.takeIf { Regex("^[A-Za-z_][A-Za-z0-9_]{0,63}$").matches(it) } ?: return
     val safeMessage = JSONObject.quote(message)
@@ -1857,7 +2182,7 @@ fun createConfiguredWebView(
         builtInZoomControls = true
         displayZoomControls = false
         textZoom = 100
-        cacheMode = WebSettings.LOAD_NO_CACHE
+        cacheMode = WebSettings.LOAD_DEFAULT
         mediaPlaybackRequiresUserGesture = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             isAlgorithmicDarkeningAllowed = false
@@ -1993,7 +2318,9 @@ fun createConfiguredWebView(
             if (view != null) {
                 injectWebViewCompatibilityFixes(view, jsBridge, currentUrl)
                 if (!isPaymentPage) {
+                    dispatchLiveHeaderSync(view, jsBridge)
                     dispatchBiometricStatusToWebView(view, jsBridge)
+                    dispatchPinPageBiometricBridge(view, jsBridge)
                 }
             }
         }
@@ -2033,7 +2360,9 @@ fun createConfiguredWebView(
                             }
                         }, 300L)
                     }
+                    dispatchLiveHeaderSync(view, jsBridge)
                     dispatchBiometricStatusToWebView(view, jsBridge)
+                    dispatchPinPageBiometricBridge(view, jsBridge)
                     val isAuthOrLogin = PortalConfig.isAuthOrPublicPath(currentUrl)
                     if (isAuthOrLogin) {
                         jsBridge.lastSyncedFcmToken = null
@@ -2093,12 +2422,6 @@ fun PortalScreen(
     val isPaymentPage = PortalConfig.isPaymentGatewayUrl(uiState.currentPageUrl)
     val showPersistentHeader = !isPaymentPage &&
         PortalConfig.isAuthenticatedPortalPath(uiState.currentPageUrl)
-    val showProgressBar = uiState.isLoadingPage && !uiState.hasLoadError && uiState.pageProgress in 1..99
-    val animatedProgress by animateFloatAsState(
-        targetValue = (uiState.pageProgress.coerceIn(0, 100) / 100f),
-        animationSpec = tween(durationMillis = 180),
-        label = "portal_progress",
-    )
 
     // Ensure WebView re-computes viewport height cleanly whenever a native top bar shows/hides
     LaunchedEffect(isPaymentPage, showPersistentHeader, webView) {
@@ -2222,38 +2545,6 @@ fun PortalScreen(
                             .fillMaxSize()
                             .testTag("portal_webview"),
                     )
-                }
-
-                // Overlaid razor-thin loading indicator (zero layout jump during page switches)
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = showProgressBar,
-                    enter = fadeIn(animationSpec = tween(durationMillis = 120)),
-                    exit = fadeOut(animationSpec = tween(durationMillis = 220)),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .fillMaxWidth(),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(2.5.dp)
-                            .background(ComposeColor(0xFFE2E8F0).copy(alpha = 0.55f)),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth(animatedProgress.coerceIn(0.06f, 1f))
-                                .height(2.5.dp)
-                                .background(
-                                    Brush.horizontalGradient(
-                                        colors = listOf(
-                                            ComposeColor(0xFF0047AB),
-                                            ComposeColor(0xFF2563EB),
-                                            ComposeColor(0xFF06B6D4),
-                                        ),
-                                    ),
-                                ),
-                        )
-                    }
                 }
             }
         }
@@ -2451,7 +2742,6 @@ private fun PersistentPortalHeader(
 ) {
     val displayTitle = headerState.brandTitle
         .ifBlank { stringResource(R.string.app_name) }
-        .uppercase()
 
     Surface(
         color = ComposeColor.White,
@@ -2590,6 +2880,7 @@ private fun PersistentPortalHeader(
                             AsyncImage(
                                 model = headerState.logoUrl ?: R.drawable.img_mubarak_logo,
                                 contentDescription = stringResource(R.string.cd_header_level_logo),
+                                placeholder = painterResource(R.drawable.img_mubarak_logo),
                                 error = painterResource(R.drawable.img_mubarak_logo),
                                 fallback = painterResource(R.drawable.img_mubarak_logo),
                                 contentScale = ContentScale.Crop,
