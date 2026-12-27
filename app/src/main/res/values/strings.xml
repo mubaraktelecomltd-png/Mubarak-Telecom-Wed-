@@ -122,4 +122,19 @@
     <string name="biometric_msg_none_enrolled">এই ফোনে ফিঙ্গারপ্রিন্ট/ফেস লক নিবন্ধিত নেই। ফোনের Settings → Security থেকে ফিঙ্গারপ্রিন্ট যোগ করুন।</string>
     <string name="biometric_msg_no_hardware">এই ডিভাইসে ফিঙ্গারপ্রিন্ট সেন্সর নেই।</string>
     <string name="biometric_msg_hw_unavailable">ফিঙ্গারপ্রিন্ট সেন্সর এই মুহূর্তে ব্যস্ত বা পাওয়া যাচ্ছে না।</string>
+
+    <!-- Contact Picker (Flexiload / Topup) -->
+    <string name="contact_picker_title">Topup</string>
+    <string name="contact_picker_search_hint">Search by name or number</string>
+    <string name="contact_picker_close_cd">কন্টাক্ট তালিকা বন্ধ করুন</string>
+    <string name="contact_picker_clear_cd">সার্চ মুছুন</string>
+    <string name="contact_picker_loading">সেভ করা নম্বর লোড হচ্ছে...</string>
+    <string name="contact_picker_empty">কোনো কন্টাক্ট পাওয়া যায়নি</string>
+    <string name="contact_picker_empty_search">সার্চের সাথে কোনো নম্বর মেলেনি</string>
+    <string name="contact_perm_dialog_title">কন্টাক্ট অনুমতি প্রয়োজন</string>
+    <string name="contact_perm_dialog_body">আপনার ফোনে সেভ করা নম্বর তালিকা থেকে সরাসরি মোবাইল নম্বর বাছাই করতে কন্টাক্ট দেখার অনুমতি চালু করুন।</string>
+    <string name="contact_perm_allow">অনুমতি দিন</string>
+    <string name="contact_perm_settings">সেটিংস খুলুন</string>
+    <string name="contact_perm_cancel">বাতিল</string>
+    <string name="contact_perm_denied_snackbar">কন্টাক্ট তালিকা দেখতে পারমিশন চালু করুন</string>
 </resources>

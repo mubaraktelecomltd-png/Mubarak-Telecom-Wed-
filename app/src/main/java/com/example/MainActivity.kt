@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -65,6 +66,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,11 +86,14 @@ import com.example.data.PortalConfig
 import com.example.security.BiometricHelper
 import com.example.ui.PortalViewModel
 import com.example.ui.screens.BiometricLockScreen
+import com.example.ui.screens.ContactPermissionRationaleDialog
+import com.example.ui.screens.ContactPickerDialog
 import com.example.ui.screens.MubkJsBridge
 import com.example.ui.screens.PortalScreen
 import com.example.ui.screens.SplashScreen
 import com.example.ui.screens.createConfiguredWebView
 import com.example.ui.screens.dispatchBiometricStatusToWebView
+import com.example.ui.screens.dispatchPickedContactToWebView
 import com.example.ui.screens.dispatchFcmTokenToWebView
 import com.example.ui.screens.invokeBiometricJsCallback
 import com.example.ui.theme.MubkPortalTheme
@@ -216,6 +222,41 @@ private fun MubarakTelecomApp(
         }
     }
 
+    var showContactPicker by remember { mutableStateOf(false) }
+    var showContactPermissionDialog by remember { mutableStateOf(false) }
+    var contactPermissionPermanentlyDenied by remember { mutableStateOf(false) }
+
+    val contactPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            showContactPermissionDialog = false
+            contactPermissionPermanentlyDenied = false
+            showContactPicker = true
+        } else {
+            val canAskAgain = ActivityCompat.shouldShowRequestPermissionRationale(
+                activity,
+                Manifest.permission.READ_CONTACTS,
+            )
+            contactPermissionPermanentlyDenied = !canAskAgain
+            showContactPermissionDialog = true
+        }
+    }
+
+    val openContactPickerWithPermission: () -> Unit = remember(context, activity) {
+        {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.READ_CONTACTS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                showContactPicker = true
+            } else {
+                contactPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+            }
+        }
+    }
+
     val triggerBiometricUnlock: () -> Unit = remember(activity, viewModel) {
         {
             viewModel.setBiometricError(null)
@@ -330,6 +371,11 @@ private fun MubarakTelecomApp(
             onHeaderInfoSynced = { brandTitle, avatarUrl, logoUrl, unreadCount ->
                 activity.runOnUiThread {
                     viewModel.updatePortalHeader(brandTitle, avatarUrl, logoUrl, unreadCount)
+                }
+            },
+            onRequestContactPicker = {
+                activity.runOnUiThread {
+                    openContactPickerWithPermission()
                 }
             },
         )
@@ -686,6 +732,40 @@ private fun MubarakTelecomApp(
                     )
                 }
             },
+        )
+    }
+
+    // Native saved-contacts picker for Flexiload / Topup
+    if (showContactPicker) {
+        ContactPickerDialog(
+            onDismiss = { showContactPicker = false },
+            onContactSelected = { contact ->
+                showContactPicker = false
+                webViewRef?.let { wv ->
+                    dispatchPickedContactToWebView(wv, contact.dialNumber, contact.name)
+                }
+            },
+        )
+    }
+
+    if (showContactPermissionDialog) {
+        ContactPermissionRationaleDialog(
+            permanentlyDenied = contactPermissionPermanentlyDenied,
+            onRetryPermission = {
+                showContactPermissionDialog = false
+                contactPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+            },
+            onOpenSettings = {
+                showContactPermissionDialog = false
+                runCatching {
+                    val intent = Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", context.packageName, null),
+                    )
+                    context.startActivity(intent)
+                }
+            },
+            onDismiss = { showContactPermissionDialog = false },
         )
     }
 }

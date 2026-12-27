@@ -98,6 +98,7 @@ class MubkJsBridge(
     private val onSetBiometricLockEnabled: (enabled: Boolean) -> Unit = {},
     private val onHapticFeedback: () -> Unit = {},
     private val onHeaderInfoSynced: (brandTitle: String, avatarUrl: String?, logoUrl: String?, unreadCount: Int) -> Unit = { _, _, _, _ -> },
+    private val onRequestContactPicker: () -> Unit = {},
     @Volatile var tokenSnapshot: String = "",
     @Volatile var isAllowedOrigin: Boolean = false,
     @Volatile var hasNotificationPermission: Boolean = false,
@@ -177,6 +178,18 @@ class MubkJsBridge(
         } else {
             Log.w("FcmSync", "Sync failed via $endpoint (HTTP $statusCode): $safeDetail")
         }
+    }
+
+    @JavascriptInterface
+    fun pickContact() {
+        if (!isAllowedOrigin) return
+        onRequestContactPicker()
+    }
+
+    @JavascriptInterface
+    fun openContactPicker() {
+        if (!isAllowedOrigin) return
+        onRequestContactPicker()
     }
 
     fun buildPayloadJsonString(): String {
@@ -423,6 +436,143 @@ fun injectWebViewCompatibilityFixes(
                             if (pt >= 48) {
                                 w.style.setProperty('padding-top', '10px', 'important');
                             }
+                        }
+
+                        // Hook Flexiload / Recharge Contact Picker button to Native Android Contact Picker
+                        if (!window.__MUBK_CONTACT_HOOKED__) {
+                            window.__MUBK_CONTACT_HOOKED__ = true;
+
+                            function findNearbyPhoneInput(btn) {
+                                var container = btn.closest('form, .input-group, .phone-row, .number-row, .field, .card, main, body') || document;
+                                var candidate = container.querySelector('input[type="tel"], input[name="number"], input[name="phone"], input[name="mobile"], input[id*="phone" i], input[id*="number" i], input[placeholder*="01"]');
+                                if (candidate) return candidate;
+                                return document.querySelector('input[type="tel"], input[name="number"], input[name="phone"], input[name="mobile"], input[id*="phone" i], input[id*="number" i], input[placeholder*="01"]');
+                            }
+
+                            function looksLikeContactButton(el) {
+                                if (!el) return false;
+                                var tag = (el.tagName || '').toLowerCase();
+                                if (tag !== 'button' && tag !== 'a' && el.getAttribute('role') !== 'button') return false;
+                                var cls = (typeof el.className === 'string' ? el.className : '').toLowerCase();
+                                var idStr = (el.id || '').toLowerCase();
+                                var title = (el.getAttribute('title') || '').toLowerCase();
+                                var aria = (el.getAttribute('aria-label') || '').toLowerCase();
+                                var onclick = (el.getAttribute('onclick') || '').toLowerCase();
+                                var href = (el.getAttribute('href') || '').toLowerCase();
+                                var text = (el.textContent || '').trim().toLowerCase();
+                                var combined = cls + ' ' + idStr + ' ' + title + ' ' + aria + ' ' + onclick + ' ' + href;
+
+                                // Exclude support / contact-us / social / external links
+                                if (href.indexOf('mailto:') === 0 || href.indexOf('tel:') === 0 ||
+                                    href.indexOf('whatsapp') !== -1 || href.indexOf('t.me') !== -1 ||
+                                    combined.indexOf('contact-us') !== -1 || combined.indexOf('contactus') !== -1 ||
+                                    combined.indexOf('support') !== -1 || combined.indexOf('whatsapp') !== -1 ||
+                                    combined.indexOf('telegram') !== -1 || combined.indexOf('help') !== -1 ||
+                                    combined.indexOf('history') !== -1 || combined.indexOf('notification') !== -1) {
+                                    return false;
+                                }
+
+                                if (combined.indexOf('pickcontact') !== -1 ||
+                                    combined.indexOf('opencontact') !== -1 ||
+                                    combined.indexOf('selectcontact') !== -1 ||
+                                    combined.indexOf('phonebook') !== -1 ||
+                                    combined.indexOf('address-book') !== -1 ||
+                                    combined.indexOf('addressbook') !== -1 ||
+                                    combined.indexOf('contact-btn') !== -1 ||
+                                    combined.indexOf('contactbtn') !== -1 ||
+                                    combined.indexOf('contact-picker') !== -1 ||
+                                    combined.indexOf('contact_picker') !== -1 ||
+                                    combined.indexOf('contact-icon') !== -1 ||
+                                    combined.indexOf('btn-contact') !== -1 ||
+                                    combined.indexOf('pick-contact') !== -1 ||
+                                    combined.indexOf('pick_contact') !== -1 ||
+                                    title.indexOf('contact') !== -1 ||
+                                    aria.indexOf('contact') !== -1 ||
+                                    cls.indexOf('contact') !== -1 ||
+                                    idStr.indexOf('contact') !== -1) {
+                                    return true;
+                                }
+
+                                // Fallback: icon-only button adjacent to a mobile number input on Flexiload page
+                                var path = (window.location.pathname || '').toLowerCase();
+                                if (path.indexOf('flexiload') !== -1 || path.indexOf('recharge') !== -1 || path.indexOf('topup') !== -1) {
+                                    if (text === '' && el.querySelector('svg, i, img')) {
+                                        var parent = el.parentElement;
+                                        if (parent && parent.querySelector('input[type="tel"], input[name="number"], input[name="phone"], input[placeholder*="01"]')) {
+                                            return el.getAttribute('type') !== 'submit';
+                                        }
+                                    }
+                                }
+                                return false;
+                            }
+
+                            document.addEventListener('click', function(ev) {
+                                var btn = ev.target && ev.target.closest ? ev.target.closest('button, a, [role="button"]') : null;
+                                if (!btn) return;
+                                if (!looksLikeContactButton(btn)) return;
+                                if (window.MubkApp && typeof window.MubkApp.pickContact === 'function') {
+                                    ev.preventDefault();
+                                    ev.stopPropagation();
+                                    if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
+                                    window.__MUBK_LAST_PHONE_INPUT__ = findNearbyPhoneInput(btn);
+                                    try { window.MubkApp.pickContact(); } catch (err) {}
+                                }
+                            }, true);
+
+                            // Intercept Web Contact Picker API if the Blade page invokes navigator.contacts.select()
+                            try {
+                                if (!window.__MUBK_ORIG_CONTACTS_HOOKED__) {
+                                    window.__MUBK_ORIG_CONTACTS_HOOKED__ = true;
+                                    var nativeContactsShim = {
+                                        getProperties: function() { return Promise.resolve(['name', 'tel']); },
+                                        select: function() {
+                                            return new Promise(function(resolve) {
+                                                window.__MUBK_CONTACT_RESOLVE__ = resolve;
+                                                if (window.MubkApp && typeof window.MubkApp.pickContact === 'function') {
+                                                    window.MubkApp.pickContact();
+                                                } else {
+                                                    resolve([]);
+                                                }
+                                            });
+                                        }
+                                    };
+                                    Object.defineProperty(navigator, 'contacts', {
+                                        configurable: true,
+                                        get: function() { return nativeContactsShim; }
+                                    });
+                                }
+                            } catch (shimErr) {}
+                        }
+
+                        // Ensure Flexiload page displays only the 5 standard BD operators (deduplicates any 6th/extra chip)
+                        var currentPath = (window.location.pathname || '').toLowerCase();
+                        if (currentPath.indexOf('flexiload') !== -1 || currentPath.indexOf('recharge') !== -1 || currentPath.indexOf('topup') !== -1) {
+                            var allowedCodes = { GP: 1, RB: 1, AT: 1, BL: 1, TT: 1 };
+                            var seenOps = {};
+                            var opContainers = document.querySelectorAll('.op-row, .operator-row, .operators-row, .operator-list, .op-list, .operator-grid, .operator-chips, [class*="operator" i]');
+                            opContainers.forEach(function(container) {
+                                var chips = Array.prototype.slice.call(container.querySelectorAll('button, label, a, [role="button"]'));
+                                if (chips.length < 6 || chips.length > 10) return;
+                                var localSeen = {};
+                                var shown = 0;
+                                chips.forEach(function(chip) {
+                                    var txt = (chip.textContent || '').trim().toUpperCase();
+                                    var matched = null;
+                                    if (/\bGP\b|GRAMEEN/.test(txt)) matched = 'GP';
+                                    else if (/\bRB\b|\bROBI\b|রবি/.test(txt)) matched = 'RB';
+                                    else if (/\bAT\b|AIRTEL/.test(txt)) matched = 'AT';
+                                    else if (/\bBL\b|BANGLALINK/.test(txt)) matched = 'BL';
+                                    else if (/\bTT\b|TELETALK|টেলিটক/.test(txt)) matched = 'TT';
+
+                                    if (!matched || !allowedCodes[matched] || localSeen[matched] || shown >= 5) {
+                                        chip.style.setProperty('display', 'none', 'important');
+                                    } else {
+                                        localSeen[matched] = true;
+                                        seenOps[matched] = true;
+                                        shown++;
+                                    }
+                                });
+                            });
                         }
                     } catch (e) {}
                 })();
@@ -1350,6 +1500,62 @@ fun invokeBiometricJsCallback(webView: WebView, callbackName: String, success: B
             window.dispatchEvent(new CustomEvent('mubk:biometric-result', {
                 detail: { success: $success, message: $safeMessage }
             }));
+        })();
+    """.trimIndent()
+    webView.post {
+        runCatching {
+            webView.evaluateJavascript(script, null)
+        }
+    }
+}
+
+fun dispatchPickedContactToWebView(webView: WebView, number: String, name: String) {
+    val safeNumber = JSONObject.quote(number)
+    val safeName = JSONObject.quote(name)
+    val script = """
+        (function() {
+            var num = $safeNumber;
+            var name = $safeName;
+
+            try {
+                if (typeof window.__MUBK_CONTACT_RESOLVE__ === 'function') {
+                    var resolver = window.__MUBK_CONTACT_RESOLVE__;
+                    window.__MUBK_CONTACT_RESOLVE__ = null;
+                    resolver([{ name: [name], tel: [num] }]);
+                }
+            } catch (e) {}
+
+            try {
+                if (typeof window.__onNativeContactPicked === 'function') {
+                    window.__onNativeContactPicked(num, name);
+                } else if (typeof window.onContactSelected === 'function') {
+                    window.onContactSelected(num, name);
+                }
+            } catch (e) {}
+
+            try {
+                var target = window.__MUBK_LAST_PHONE_INPUT__ && document.contains(window.__MUBK_LAST_PHONE_INPUT__)
+                    ? window.__MUBK_LAST_PHONE_INPUT__
+                    : document.querySelector('input[type="tel"], input[name="number"], input[name="phone"], input[name="mobile"], input[id*="phone" i], input[id*="number" i], input[placeholder*="01"]');
+                if (target) {
+                    var setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value');
+                    if (setter && setter.set) {
+                        setter.set.call(target, num);
+                    } else {
+                        target.value = num;
+                    }
+                    target.dispatchEvent(new Event('input', { bubbles: true }));
+                    target.dispatchEvent(new Event('change', { bubbles: true }));
+                    target.dispatchEvent(new KeyboardEvent('keyup', { bubbles: true }));
+                    target.focus();
+                }
+            } catch (e) {}
+
+            try {
+                window.dispatchEvent(new CustomEvent('mubk:contact-picked', {
+                    detail: { number: num, name: name }
+                }));
+            } catch (e) {}
         })();
     """.trimIndent()
     webView.post {
