@@ -293,6 +293,7 @@ private fun MubarakTelecomApp(
             deviceId = androidId,
             deviceName = deviceName,
             appVersion = BuildConfig.VERSION_NAME,
+            isBiometricSupported = BiometricHelper.canAuthenticate(activity),
             onRequestBiometricAuth = { callbackName ->
                 activity.runOnUiThread {
                     BiometricHelper.authenticate(

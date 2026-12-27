@@ -116,4 +116,7 @@
     <string name="biometric_enable_cancel">এখন নয়</string>
     <string name="biometric_msg_enabled">ফিঙ্গারপ্রিন্ট লক সফলভাবে চালু হয়েছে</string>
     <string name="biometric_msg_failed">ফিঙ্গারপ্রিন্ট মেলেনি, আবার চেষ্টা করুন</string>
+    <string name="biometric_msg_none_enrolled">এই ফোনে ফিঙ্গারপ্রিন্ট/ফেস লক নিবন্ধিত নেই। ফোনের Settings → Security থেকে ফিঙ্গারপ্রিন্ট যোগ করুন।</string>
+    <string name="biometric_msg_no_hardware">এই ডিভাইসে ফিঙ্গারপ্রিন্ট সেন্সর নেই।</string>
+    <string name="biometric_msg_hw_unavailable">ফিঙ্গারপ্রিন্ট সেন্সর এই মুহূর্তে ব্যস্ত বা পাওয়া যাচ্ছে না।</string>
 </resources>
