@@ -151,4 +151,24 @@
     <string name="contact_perm_cancel">বাতিল</string>
     <string name="contact_perm_denied_snackbar">কন্টাক্ট তালিকা দেখতে পারমিশন চালু করুন</string>
     <string name="offline_status_chip">ইন্টারনেট বিচ্ছিন্ন</string>
+
+    <!-- Photo & ID Card Upload Picker -->
+    <string name="media_picker_badge">নিরাপদ ছবি ও ডকুমেন্ট আপলোড</string>
+    <string name="media_picker_title">ছবি বা আইডি কার্ড যুক্ত করুন</string>
+    <string name="media_picker_subtitle">গ্যালারি থেকে সরাসরি বাছাই করুন অথবা ক্যামেরা দিয়ে নতুন ছবি তুলুন।</string>
+    <string name="media_picker_gallery_title">গ্যালারি থেকে ছবি নিন</string>
+    <string name="media_picker_gallery_desc">কোনো অতিরিক্ত স্টোরেজ অনুমতি ছাড়াই নিরাপদে ছবি বাছাই করুন</string>
+    <string name="media_picker_camera_title">ক্যামেরা দিয়ে ছবি তুলুন</string>
+    <string name="media_picker_camera_desc">প্রোফাইল ছবি বা আইডি কার্ডের ছবি সরাসরি তুলুন</string>
+    <string name="media_picker_files_title">ফাইল বা PDF ব্রাউজ করুন</string>
+    <string name="media_picker_files_desc">ফোন স্টোরেজ থেকে ছবি বা ডকুমেন্ট নির্বাচন করুন</string>
+    <string name="media_picker_cancel">বাতিল</string>
+    <string name="media_picker_open_failed">ছবি নির্বাচন স্ক্রিন খোলা যায়নি। আবার চেষ্টা করুন।</string>
+    <string name="camera_capture_failed">ক্যামেরা চালু করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।</string>
+    <string name="camera_perm_badge">নিরাপদ ক্যামেরা অ্যাক্সেস</string>
+    <string name="camera_perm_dialog_title">ক্যামেরা অনুমতি প্রয়োজন</string>
+    <string name="camera_perm_dialog_body">সরাসরি ছবি বা আইডি কার্ডের ছবি তুলতে ক্যামেরা ব্যবহারের অনুমতি দিন। চাইলে আপনি কোনো অনুমতি ছাড়াই গ্যালারি থেকে ছবি নিতে পারেন।</string>
+    <string name="camera_perm_allow">অনুমতি দিন</string>
+    <string name="camera_perm_settings">সেটিংস খুলুন</string>
+    <string name="camera_perm_use_gallery">গ্যালারি ব্যবহার করুন</string>
 </resources>

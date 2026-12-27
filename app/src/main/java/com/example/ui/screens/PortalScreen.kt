@@ -2133,7 +2133,7 @@ fun createConfiguredWebView(
     onPageFinished: (String, String?, Boolean, Boolean) -> Unit,
     onProgressChanged: (Int) -> Unit,
     onPageError: (String?) -> Unit,
-    onFileChooserRequested: (ValueCallback<Array<Uri>>) -> Unit,
+    onFileChooserRequested: (ValueCallback<Array<Uri>>, WebChromeClient.FileChooserParams?) -> Unit,
     onOpenExternalLink: (Uri) -> Unit,
     onExternalAppMissing: () -> Unit,
     onRendererGone: (String) -> Unit,
@@ -2265,7 +2265,7 @@ fun createConfiguredWebView(
             fileChooserParams: FileChooserParams?,
         ): Boolean {
             if (filePathCallback == null) return false
-            onFileChooserRequested(filePathCallback)
+            onFileChooserRequested(filePathCallback, fileChooserParams)
             return true
         }
     }

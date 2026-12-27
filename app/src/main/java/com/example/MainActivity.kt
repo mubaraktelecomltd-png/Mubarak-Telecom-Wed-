@@ -19,6 +19,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.biometric.BiometricPrompt
@@ -81,11 +82,15 @@ import com.example.security.BiometricHelper
 import com.example.ui.PortalViewModel
 import com.example.ui.screens.BiometricEnableDialog
 import com.example.ui.screens.BiometricLockScreen
+import com.example.ui.screens.CameraPermissionRationaleDialog
 import com.example.ui.screens.ContactPermissionRationaleDialog
 import com.example.ui.screens.ContactPickerDialog
+import com.example.ui.screens.MediaUploadSourceDialog
 import com.example.ui.screens.MubkJsBridge
 import com.example.ui.screens.PortalScreen
 import com.example.ui.screens.SplashScreen
+import com.example.ui.screens.WebFileUploadRequest
+import com.example.ui.screens.createTempCameraImageUri
 import com.example.ui.screens.createConfiguredWebView
 import com.example.ui.screens.dispatchBiometricStatusToWebView
 import com.example.ui.screens.dispatchFcmTokenToWebView
@@ -197,17 +202,160 @@ private fun MubarakTelecomApp(
     val coroutineScope = rememberCoroutineScope()
 
     var pendingFileCallback by remember { mutableStateOf<ValueCallback<Array<Uri>>?>(null) }
+    var pendingUploadRequest by remember { mutableStateOf<WebFileUploadRequest?>(null) }
+    var pendingCameraUri by remember { mutableStateOf<Uri?>(null) }
+    var showMediaUploadDialog by remember { mutableStateOf(false) }
+    var showCameraPermissionDialog by remember { mutableStateOf(false) }
+    var cameraPermissionPermanentlyDenied by remember { mutableStateOf(false) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     val isOnline by remember(context) {
         NetworkMonitor.observeConnectivity(context)
     }.collectAsStateWithLifecycle(initialValue = NetworkMonitor.isCurrentlyOnline(context))
     var wasOffline by remember { mutableStateOf(false) }
 
-    val filePickerLauncher = rememberLauncherForActivityResult(
+    val deliverPickedUris: (Array<Uri>?) -> Unit = remember {
+        { uris ->
+            pendingFileCallback?.onReceiveValue(uris)
+            pendingFileCallback = null
+            pendingUploadRequest = null
+            pendingCameraUri = null
+        }
+    }
+
+    val singlePhotoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+    ) { uri ->
+        deliverPickedUris(if (uri != null) arrayOf(uri) else null)
+    }
+
+    val multiPhotoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickMultipleVisualMedia(maxItems = 10),
+    ) { uris ->
+        deliverPickedUris(if (uris.isNotEmpty()) uris.toTypedArray() else null)
+    }
+
+    val cameraCaptureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture(),
+    ) { saved ->
+        val captured = pendingCameraUri
+        deliverPickedUris(if (saved && captured != null) arrayOf(captured) else null)
+    }
+
+    val singleDocumentLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        deliverPickedUris(if (uri != null) arrayOf(uri) else null)
+    }
+
+    val multiDocumentLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris ->
-        pendingFileCallback?.onReceiveValue(uris.toTypedArray())
-        pendingFileCallback = null
+        deliverPickedUris(if (uris.isNotEmpty()) uris.toTypedArray() else null)
+    }
+
+    val launchGalleryPicker: () -> Unit = remember(context) {
+        {
+            showMediaUploadDialog = false
+            showCameraPermissionDialog = false
+            val allowMultiple = pendingUploadRequest?.allowMultiple == true
+            val request = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+            val launched = runCatching {
+                if (allowMultiple) {
+                    multiPhotoPickerLauncher.launch(request)
+                } else {
+                    singlePhotoPickerLauncher.launch(request)
+                }
+            }.isSuccess
+            if (!launched) {
+                deliverPickedUris(null)
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.media_picker_open_failed)
+                    )
+                }
+            }
+        }
+    }
+
+    val launchCameraCapture: () -> Unit = remember(context) {
+        {
+            showMediaUploadDialog = false
+            showCameraPermissionDialog = false
+            val tempUri = createTempCameraImageUri(context)
+            if (tempUri == null) {
+                deliverPickedUris(null)
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.camera_capture_failed)
+                    )
+                }
+            } else {
+                pendingCameraUri = tempUri
+                val launched = runCatching { cameraCaptureLauncher.launch(tempUri) }.isSuccess
+                if (!launched) {
+                    deliverPickedUris(null)
+                    coroutineScope.launch {
+                        snackbarHostState.showSnackbar(
+                            context.getString(R.string.camera_capture_failed)
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            cameraPermissionPermanentlyDenied = false
+            launchCameraCapture()
+        } else {
+            val canAskAgain = ActivityCompat.shouldShowRequestPermissionRationale(
+                activity,
+                Manifest.permission.CAMERA,
+            )
+            cameraPermissionPermanentlyDenied = !canAskAgain
+            showCameraPermissionDialog = true
+        }
+    }
+
+    val openCameraWithPermission: () -> Unit = remember(context) {
+        {
+            showMediaUploadDialog = false
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.CAMERA,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (granted) {
+                launchCameraCapture()
+            } else {
+                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            }
+        }
+    }
+
+    val launchDocumentPicker: () -> Unit = remember(context) {
+        {
+            showMediaUploadDialog = false
+            val req = pendingUploadRequest
+            val mimeTypes = req?.resolvedDocumentMimeTypes ?: arrayOf("image/*", "application/pdf")
+            val launched = runCatching {
+                if (req?.allowMultiple == true) {
+                    multiDocumentLauncher.launch(mimeTypes)
+                } else {
+                    singleDocumentLauncher.launch(mimeTypes)
+                }
+            }.isSuccess
+            if (!launched) {
+                deliverPickedUris(null)
+                coroutineScope.launch {
+                    snackbarHostState.showSnackbar(
+                        context.getString(R.string.media_picker_open_failed)
+                    )
+                }
+            }
+        }
     }
 
     val notificationPermissionLauncher = rememberLauncherForActivityResult(
@@ -420,10 +568,16 @@ private fun MubarakTelecomApp(
                 onPageFinished = viewModel::onPageFinished,
                 onProgressChanged = viewModel::onProgressChanged,
                 onPageError = viewModel::onPageError,
-                onFileChooserRequested = { callback ->
+                onFileChooserRequested = { callback, params ->
                     pendingFileCallback?.onReceiveValue(null)
+                    val request = WebFileUploadRequest.fromParams(params)
                     pendingFileCallback = callback
-                    filePickerLauncher.launch(arrayOf("image/*", "application/pdf", "*/*"))
+                    pendingUploadRequest = request
+                    when {
+                        request.captureEnabled && request.acceptsImages -> openCameraWithPermission()
+                        request.acceptsImages -> showMediaUploadDialog = true
+                        else -> launchDocumentPicker()
+                    }
                 },
                 onOpenExternalLink = { uri ->
                     openExternalUri(context, uri) {
@@ -764,6 +918,45 @@ private fun MubarakTelecomApp(
                 }
             },
             onDismiss = { showContactPermissionDialog = false },
+        )
+    }
+
+    if (showMediaUploadDialog) {
+        MediaUploadSourceDialog(
+            showFileOption = pendingUploadRequest?.acceptsNonImageFiles == true,
+            onPickGallery = launchGalleryPicker,
+            onTakePhoto = openCameraWithPermission,
+            onBrowseFiles = launchDocumentPicker,
+            onDismiss = {
+                showMediaUploadDialog = false
+                deliverPickedUris(null)
+            },
+        )
+    }
+
+    if (showCameraPermissionDialog) {
+        CameraPermissionRationaleDialog(
+            permanentlyDenied = cameraPermissionPermanentlyDenied,
+            onRetryPermission = {
+                showCameraPermissionDialog = false
+                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            },
+            onOpenSettings = {
+                showCameraPermissionDialog = false
+                runCatching {
+                    val intent = Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", context.packageName, null),
+                    )
+                    context.startActivity(intent)
+                }
+                deliverPickedUris(null)
+            },
+            onUseGallery = launchGalleryPicker,
+            onDismiss = {
+                showCameraPermissionDialog = false
+                deliverPickedUris(null)
+            },
         )
     }
 }
