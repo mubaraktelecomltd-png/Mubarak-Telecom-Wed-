@@ -30,6 +30,9 @@
     <string name="payment_bar_title">নিরাপদ পেমেন্ট</string>
     <string name="payment_open_browser">ব্রাউজারে</string>
     <string name="cd_payment_open_browser">পেমেন্ট পেইজ ব্রাউজারে খুলুন</string>
+    <string name="cd_header_profile">প্রোফাইল খুলুন</string>
+    <string name="cd_header_notifications">নোটিফিকেশন ও নোটিশ দেখুন</string>
+    <string name="cd_header_level_logo">লেভেল আপগ্রেড দেখুন</string>
 
     <!-- Alerts Screen -->
     <string name="alerts_title">বিজ্ঞপ্তি ইনবক্স</string>

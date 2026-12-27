@@ -140,6 +140,45 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
         _uiState.update { it.copy(pendingWebUrl = null) }
     }
 
+    fun updatePortalHeader(
+        brandTitle: String,
+        avatarUrl: String?,
+        logoUrl: String?,
+        unreadCount: Int,
+    ) {
+        val cleanBrand = brandTitle.trim().take(48)
+        val cleanAvatar = avatarUrl?.trim()?.takeIf { it.startsWith("https://") }
+        val cleanLogo = logoUrl?.trim()?.takeIf { it.startsWith("https://") }
+        val safeUnread = unreadCount.coerceIn(0, 999)
+        _uiState.update { state ->
+            val current = state.headerState
+            state.copy(
+                headerState = current.copy(
+                    brandTitle = cleanBrand.ifBlank { current.brandTitle },
+                    avatarUrl = cleanAvatar ?: current.avatarUrl,
+                    logoUrl = cleanLogo ?: current.logoUrl,
+                    unreadNoticeCount = safeUnread,
+                )
+            )
+        }
+    }
+
+    fun requestDashboardModal(modalKey: String) {
+        _uiState.update { state ->
+            state.copy(
+                headerState = state.headerState.copy(pendingDashboardModal = modalKey)
+            )
+        }
+    }
+
+    fun consumePendingDashboardModal() {
+        _uiState.update { state ->
+            state.copy(
+                headerState = state.headerState.copy(pendingDashboardModal = null)
+            )
+        }
+    }
+
     fun onPageStarted(url: String) {
         val isAuthPage = PortalConfig.isAuthOrPublicPath(url)
         _uiState.update {

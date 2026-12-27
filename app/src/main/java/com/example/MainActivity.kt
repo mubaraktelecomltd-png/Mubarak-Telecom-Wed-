@@ -327,6 +327,11 @@ private fun MubarakTelecomApp(
                     webViewRef?.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
                 }
             },
+            onHeaderInfoSynced = { brandTitle, avatarUrl, logoUrl, unreadCount ->
+                activity.runOnUiThread {
+                    viewModel.updatePortalHeader(brandTitle, avatarUrl, logoUrl, unreadCount)
+                }
+            },
         )
     }
 
@@ -404,6 +409,22 @@ private fun MubarakTelecomApp(
         jsBridge.hasNotificationPermission = uiState.hasNotificationPermission
         if (latest.isNotBlank() && uiState.hasNotificationPermission) {
             dispatchFcmTokenToWebView(webView, jsBridge)
+        }
+    }
+
+    // Open pending dashboard modal (notices or levels) after arriving back on /user/dashboard
+    LaunchedEffect(uiState.currentPageUrl, uiState.isLoadingPage, uiState.headerState.pendingDashboardModal, webView) {
+        val modalKey = uiState.headerState.pendingDashboardModal ?: return@LaunchedEffect
+        if (!uiState.isLoadingPage && PortalConfig.isDashboardUiInjectionAllowed(uiState.currentPageUrl)) {
+            viewModel.consumePendingDashboardModal()
+            val jsCall = if (modalKey == "levels") {
+                "if (typeof openLevelsModal === 'function') openLevelsModal();"
+            } else {
+                "if (typeof openNotifModal === 'function') openNotifModal();"
+            }
+            webView.postDelayed({
+                runCatching { webView.evaluateJavascript(jsCall, null) }
+            }, 350L)
         }
     }
 
@@ -493,6 +514,48 @@ private fun MubarakTelecomApp(
                     onReloadClick = {
                         viewModel.clearPageError()
                         webView.reload()
+                    },
+                    onHeaderProfileClick = {
+                        webView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        val profileUrl = "https://${PortalConfig.ALLOWED_HOST}/user/profile"
+                        if (!uiState.currentPageUrl.contains("/user/profile")) {
+                            webView.loadUrl(profileUrl)
+                        }
+                    },
+                    onHeaderHomeClick = {
+                        webView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        val dashUrl = "https://${PortalConfig.ALLOWED_HOST}/user/dashboard"
+                        if (!PortalConfig.isDashboardUiInjectionAllowed(uiState.currentPageUrl)) {
+                            webView.loadUrl(dashUrl)
+                        }
+                    },
+                    onHeaderNotifClick = {
+                        webView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        if (PortalConfig.isDashboardUiInjectionAllowed(uiState.currentPageUrl)) {
+                            runCatching {
+                                webView.evaluateJavascript(
+                                    "if (typeof openNotifModal === 'function') openNotifModal();",
+                                    null,
+                                )
+                            }
+                        } else {
+                            viewModel.requestDashboardModal("notices")
+                            webView.loadUrl("https://${PortalConfig.ALLOWED_HOST}/user/dashboard")
+                        }
+                    },
+                    onHeaderLogoClick = {
+                        webView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                        if (PortalConfig.isDashboardUiInjectionAllowed(uiState.currentPageUrl)) {
+                            runCatching {
+                                webView.evaluateJavascript(
+                                    "if (typeof openLevelsModal === 'function') openLevelsModal();",
+                                    null,
+                                )
+                            }
+                        } else {
+                            viewModel.requestDashboardModal("levels")
+                            webView.loadUrl("https://${PortalConfig.ALLOWED_HOST}/user/dashboard")
+                        }
                     },
                 )
 

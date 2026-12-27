@@ -30,6 +30,8 @@ import androidx.compose.runtime.key
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,6 +41,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -49,8 +52,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -69,14 +75,17 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.data.PortalConfig
+import com.example.data.PortalHeaderState
 import com.example.data.PortalUiState
 import org.json.JSONObject
 
@@ -88,6 +97,7 @@ class MubkJsBridge(
     private val onRequestBiometricAuth: (callbackName: String) -> Unit = {},
     private val onSetBiometricLockEnabled: (enabled: Boolean) -> Unit = {},
     private val onHapticFeedback: () -> Unit = {},
+    private val onHeaderInfoSynced: (brandTitle: String, avatarUrl: String?, logoUrl: String?, unreadCount: Int) -> Unit = { _, _, _, _ -> },
     @Volatile var tokenSnapshot: String = "",
     @Volatile var isAllowedOrigin: Boolean = false,
     @Volatile var hasNotificationPermission: Boolean = false,
@@ -95,6 +105,16 @@ class MubkJsBridge(
     @Volatile var isBiometricLockEnabledFlag: Boolean = false,
 ) {
     internal fun userAgentVersion(): String = appVersion.ifBlank { "1.0" }
+
+    @JavascriptInterface
+    fun syncHeaderInfo(brandTitle: String, avatarUrl: String, logoUrl: String, unreadCount: Int) {
+        if (!isAllowedOrigin) return
+        val safeBrand = brandTitle.trim().take(48)
+        val safeAvatar = avatarUrl.trim().takeIf { it.startsWith("https://") && it.length <= 512 }
+        val safeLogo = logoUrl.trim().takeIf { it.startsWith("https://") && it.length <= 512 }
+        val safeUnread = unreadCount.coerceIn(0, 999)
+        onHeaderInfoSynced(safeBrand, safeAvatar, safeLogo, safeUnread)
+    }
 
     @JavascriptInterface
     fun hapticTap() {
@@ -190,13 +210,16 @@ fun injectWebViewCompatibilityFixes(
 ) {
     val targetUrl = currentUrl ?: webView.url
     val isPaymentPage = PortalConfig.isPaymentGatewayUrl(targetUrl)
+    val isAuthPortalPage = jsBridge.isAllowedOrigin &&
+        PortalConfig.isAuthenticatedPortalPath(targetUrl) &&
+        !isPaymentPage
     val allowDashboardOverrides = jsBridge.isAllowedOrigin &&
         PortalConfig.isDashboardUiInjectionAllowed(targetUrl)
 
     if (!allowDashboardOverrides) {
         if (isPaymentPage) {
             // Safe, minimal payment-page layout guard:
-            // - Removes any leftover dashboard CSS
+            // - Removes any leftover dashboard/subpage CSS
             // - Adds mobile viewport meta ONLY if missing (fixes desktop-width bKash/PGW pages)
             // - Prevents html/body/iframe height collapse and top/bottom modal clipping
             // - Never alters gateway colors, borders, inputs, buttons, or JS logic
@@ -205,6 +228,8 @@ fun injectWebViewCompatibilityFixes(
                     try {
                         var oldStyle = document.getElementById('mubk-webview-compat-style');
                         if (oldStyle && oldStyle.parentNode) oldStyle.parentNode.removeChild(oldStyle);
+                        var oldSubStyle = document.getElementById('mubk-subpage-header-style');
+                        if (oldSubStyle && oldSubStyle.parentNode) oldSubStyle.parentNode.removeChild(oldSubStyle);
 
                         var head = document.head || document.getElementsByTagName('head')[0];
                         if (head) {
@@ -324,7 +349,91 @@ fun injectWebViewCompatibilityFixes(
             return
         }
 
-        // On non-dashboard, non-payment pages (login, PIN, inner forms):
+        if (isAuthPortalPage) {
+            // Hide subpage HTML top header cleanly so the persistent native header never changes or doubles
+            val subpageHeaderScript = """
+                (function() {
+                    try {
+                        var oldStyle = document.getElementById('mubk-webview-compat-style');
+                        if (oldStyle && oldStyle.parentNode) oldStyle.parentNode.removeChild(oldStyle);
+                        var oldPayStyle = document.getElementById('mubk-payment-safe-style');
+                        if (oldPayStyle && oldPayStyle.parentNode) oldPayStyle.parentNode.removeChild(oldPayStyle);
+
+                        var head = document.head || document.getElementsByTagName('head')[0];
+                        if (head && !document.getElementById('mubk-subpage-header-style')) {
+                            var subStyle = document.createElement('style');
+                            subStyle.id = 'mubk-subpage-header-style';
+                            subStyle.textContent =
+                                '#sharedProHeader, .pro-topbar, #persistentAppHeader, .app-header, ' +
+                                'body > header, header.topbar, header.navbar, .subpage-topbar, .page-topbar, .mobile-header, ' +
+                                '[data-mubk-hidden-header="1"] {' +
+                                    'display: none !important;' +
+                                    'height: 0 !important;' +
+                                    'min-height: 0 !important;' +
+                                    'max-height: 0 !important;' +
+                                    'padding: 0 !important;' +
+                                    'margin: 0 !important;' +
+                                    'border: 0 !important;' +
+                                    'overflow: hidden !important;' +
+                                    'visibility: hidden !important;' +
+                                    'pointer-events: none !important;' +
+                                '}' +
+                                'body { padding-top: 10px !important; }';
+                            head.appendChild(subStyle);
+                        }
+
+                        // Safe detector for custom fixed/sticky top header bars on inner Blade pages (e.g. Send Money, History)
+                        var vw = window.innerWidth || (document.documentElement ? document.documentElement.clientWidth : 0);
+                        var candidates = document.querySelectorAll('header, nav, div');
+                        for (var i = 0; i < candidates.length; i++) {
+                            var el = candidates[i];
+                            if (el.getAttribute('data-mubk-hidden-header') === '1') continue;
+                            var cls = (el.className && typeof el.className === 'string') ? el.className.toLowerCase() : '';
+                            var idStr = (el.id || '').toLowerCase();
+                            if (cls.indexOf('modal') !== -1 || cls.indexOf('backdrop') !== -1 ||
+                                cls.indexOf('overlay') !== -1 || cls.indexOf('sheet') !== -1 ||
+                                cls.indexOf('toast') !== -1 || cls.indexOf('bottom') !== -1 ||
+                                idStr.indexOf('modal') !== -1 || idStr.indexOf('bottom') !== -1) {
+                                continue;
+                            }
+                            if (el.tagName === 'NAV' && (cls.indexOf('bottom') !== -1 || el.getBoundingClientRect().top > 120)) {
+                                continue;
+                            }
+                            var cs = window.getComputedStyle(el);
+                            var isFixedOrSticky = cs && (cs.position === 'fixed' || cs.position === 'sticky');
+                            var isTopHeaderTag = el.tagName === 'HEADER' &&
+                                cls.indexOf('card') === -1 &&
+                                cls.indexOf('modal') === -1 &&
+                                cls.indexOf('hero') === -1 &&
+                                cls.indexOf('section') === -1;
+                            if (!cs || (!isFixedOrSticky && !(isTopHeaderTag && (window.scrollY || 0) < 4))) continue;
+                            var r = el.getBoundingClientRect();
+                            if (r.top <= 12 && r.height >= 40 && r.height <= 96 && vw > 200 && r.width >= vw * 0.85) {
+                                el.setAttribute('data-mubk-hidden-header', '1');
+                                el.style.setProperty('display', 'none', 'important');
+                            }
+                        }
+
+                        // Reduce top padding on main wrappers that reserved space for the hidden topbar
+                        var wrappers = document.querySelectorAll('body, main, .container, .page-wrap, .app-shell, .content-wrap');
+                        for (var j = 0; j < wrappers.length; j++) {
+                            var w = wrappers[j];
+                            var wcs = window.getComputedStyle(w);
+                            var pt = wcs ? parseFloat(wcs.paddingTop || '0') : 0;
+                            if (pt >= 48) {
+                                w.style.setProperty('padding-top', '10px', 'important');
+                            }
+                        }
+                    } catch (e) {}
+                })();
+            """.trimIndent()
+            webView.post {
+                runCatching { webView.evaluateJavascript(subpageHeaderScript, null) }
+            }
+            return
+        }
+
+        // On non-dashboard, non-payment, non-authenticated pages (login, PIN, register):
         // Remove any injected stylesheets so pages stay 100% untouched.
         val cleanupScript = """
             (function() {
@@ -333,6 +442,8 @@ fun injectWebViewCompatibilityFixes(
                     if (oldStyle && oldStyle.parentNode) oldStyle.parentNode.removeChild(oldStyle);
                     var oldPayStyle = document.getElementById('mubk-payment-safe-style');
                     if (oldPayStyle && oldPayStyle.parentNode) oldPayStyle.parentNode.removeChild(oldPayStyle);
+                    var oldSubStyle = document.getElementById('mubk-subpage-header-style');
+                    if (oldSubStyle && oldSubStyle.parentNode) oldSubStyle.parentNode.removeChild(oldSubStyle);
                 } catch (e) {}
             })();
         """.trimIndent()
@@ -347,6 +458,8 @@ fun injectWebViewCompatibilityFixes(
             try {
                 var oldPayStyle = document.getElementById('mubk-payment-safe-style');
                 if (oldPayStyle && oldPayStyle.parentNode) oldPayStyle.parentNode.removeChild(oldPayStyle);
+                var oldSubStyle = document.getElementById('mubk-subpage-header-style');
+                if (oldSubStyle && oldSubStyle.parentNode) oldSubStyle.parentNode.removeChild(oldSubStyle);
 
                 var head = document.head || document.getElementsByTagName('head')[0];
                 if (!head) return;
@@ -558,15 +671,18 @@ fun injectWebViewCompatibilityFixes(
                             'color: #ffffff !important;' +
                             'padding: 4px 12px !important;' +
                         '}' +
-                        /* Keep sticky app header anchored cleanly ABOVE modals with subtle native elevation */
+                        /* Hide HTML dashboard header because persistent native header sits cleanly above WebView */
                         '#persistentAppHeader, .app-header {' +
-                            'position: fixed !important;' +
-                            'top: 0 !important;' +
-                            'left: 0 !important;' +
-                            'right: 0 !important;' +
-                            'z-index: 2147483500 !important;' +
-                            'box-shadow: 0 2px 14px -4px rgba(15, 23, 42, 0.10) !important;' +
+                            'display: none !important;' +
+                            'height: 0 !important;' +
+                            'min-height: 0 !important;' +
+                            'padding: 0 !important;' +
+                            'border: 0 !important;' +
+                            'overflow: hidden !important;' +
+                            'visibility: hidden !important;' +
+                            'pointer-events: none !important;' +
                         '}' +
+                        'body { padding-top: 8px !important; }' +
                         '.pro-notif-btn, .pro-level-btn { transition: transform 0.12s ease, opacity 0.12s ease !important; }' +
                         '.pro-notif-btn:active, .pro-level-btn:active { transform: scale(0.93) !important; opacity: 0.88 !important; }' +
                         /* Bulletproof zero-blur modals positioned cleanly BELOW the app header */
@@ -860,23 +976,53 @@ fun injectWebViewCompatibilityFixes(
                     head.appendChild(style);
                 }
 
-                // Measure actual persistent header height so modals ALWAYS sit cleanly below it
+                // Persistent native header sits ABOVE WebView, so modal top offset inside WebView is 0px
                 function getHeaderOffsetPx() {
-                    var hdr = document.getElementById('persistentAppHeader') || document.querySelector('.app-header, header');
-                    if (!hdr) return 0;
-                    var rect = hdr.getBoundingClientRect();
-                    if (!rect || rect.height < 24) return 0;
-                    return Math.ceil(rect.height);
+                    return 0;
                 }
 
                 function syncHeaderOffsetVar() {
-                    var px = getHeaderOffsetPx();
                     if (document.documentElement) {
-                        document.documentElement.style.setProperty('--mubk-header-offset', px + 'px');
+                        document.documentElement.style.setProperty('--mubk-header-offset', '0px');
                     }
-                    return px;
+                    return 0;
                 }
                 syncHeaderOffsetVar();
+
+                // Sync live dashboard brand name, avatar, logo & unread notice count into persistent native header
+                function pushHeaderInfoToNative() {
+                    try {
+                        if (!window.MubkApp || typeof window.MubkApp.syncHeaderInfo !== 'function') return;
+                        var brandEl = document.querySelector('#persistentAppHeader .header-brand, .app-header .header-brand');
+                        var avatarImg = document.querySelector('#persistentAppHeader .avatar-ring img, .app-header .avatar-ring img');
+                        var logoImg = document.querySelector('#persistentAppHeader .pro-level-btn img, .app-header .pro-level-btn img');
+                        var badgeEl = document.querySelector('#persistentAppHeader .pro-notif-badge, .app-header .pro-notif-badge');
+                        var brandText = brandEl ? (brandEl.textContent || '').trim() : '';
+                        var avatarSrc = '';
+                        if (avatarImg && avatarImg.getAttribute('src') && avatarImg.style.display !== 'none') {
+                            avatarSrc = avatarImg.src || avatarImg.getAttribute('src') || '';
+                        }
+                        var logoSrc = '';
+                        if (logoImg && logoImg.getAttribute('src') && logoImg.style.display !== 'none') {
+                            logoSrc = logoImg.src || logoImg.getAttribute('src') || '';
+                        }
+                        var unreadCount = 0;
+                        if (badgeEl && badgeEl.style.display !== 'none') {
+                            var parsed = parseInt((badgeEl.textContent || '').trim(), 10);
+                            if (!isNaN(parsed) && parsed > 0) unreadCount = parsed;
+                        }
+                        window.MubkApp.syncHeaderInfo(brandText, avatarSrc, logoSrc, unreadCount);
+                    } catch (err) {}
+                }
+                pushHeaderInfoToNative();
+                setTimeout(pushHeaderInfoToNative, 450);
+
+                var badgeNode = document.querySelector('#persistentAppHeader .pro-notif-badge, .app-header .pro-notif-badge');
+                if (badgeNode && !badgeNode.__mubkBadgeObserved && typeof MutationObserver !== 'undefined') {
+                    badgeNode.__mubkBadgeObserved = true;
+                    var badgeObs = new MutationObserver(function() { pushHeaderInfoToNative(); });
+                    badgeObs.observe(badgeNode, { childList: true, characterData: true, attributes: true, subtree: true });
+                }
 
                 // Inline style safety net whenever any modal opens (below header + zero WebView flex collapse)
                 function enforceOpenModalLayout(bd) {
@@ -1439,7 +1585,7 @@ fun createConfiguredWebView(
         builtInZoomControls = true
         displayZoomControls = false
         textZoom = 100
-        cacheMode = WebSettings.LOAD_DEFAULT
+        cacheMode = WebSettings.LOAD_NO_CACHE
         mediaPlaybackRequiresUserGesture = false
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             isAlgorithmicDarkeningAllowed = false
@@ -1603,6 +1749,15 @@ fun createConfiguredWebView(
                         }
                     }, 1100L)
                 } else {
+                    if (PortalConfig.isAuthenticatedPortalPath(currentUrl)) {
+                        // Re-apply once after late-running JS scripts (e.g. header.blade keepHeaderVisible)
+                        view.postDelayed({
+                            val activeUrl = view.url
+                            if (activeUrl != null && !PortalConfig.isPaymentGatewayUrl(activeUrl)) {
+                                injectWebViewCompatibilityFixes(view, jsBridge, activeUrl)
+                            }
+                        }, 300L)
+                    }
                     dispatchBiometricStatusToWebView(view, jsBridge)
                     dispatchFcmTokenToWebView(view, jsBridge)
                 }
@@ -1645,12 +1800,18 @@ fun PortalScreen(
     uiState: PortalUiState,
     webView: WebView,
     onReloadClick: () -> Unit,
+    onHeaderProfileClick: () -> Unit = {},
+    onHeaderHomeClick: () -> Unit = {},
+    onHeaderNotifClick: () -> Unit = {},
+    onHeaderLogoClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val isPaymentPage = PortalConfig.isPaymentGatewayUrl(uiState.currentPageUrl)
+    val showPersistentHeader = !isPaymentPage &&
+        PortalConfig.isAuthenticatedPortalPath(uiState.currentPageUrl)
 
-    // Ensure WebView re-computes viewport height cleanly once whenever the payment bar shows/hides
-    LaunchedEffect(isPaymentPage, webView) {
+    // Ensure WebView re-computes viewport height cleanly whenever a native top bar shows/hides
+    LaunchedEffect(isPaymentPage, showPersistentHeader, webView) {
         webView.post {
             webView.requestLayout()
             webView.invalidate()
@@ -1659,7 +1820,7 @@ fun PortalScreen(
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Instant (non-animated) payment bar avoids mid-animation WebView compositor clip bugs
+            // Instant (non-animated) top bar avoids mid-animation WebView compositor clip bugs
             if (isPaymentPage) {
                 Surface(
                     color = ComposeColor.White,
@@ -1733,6 +1894,14 @@ fun PortalScreen(
                         }
                     }
                 }
+            } else if (showPersistentHeader) {
+                PersistentPortalHeader(
+                    headerState = uiState.headerState,
+                    onProfileClick = onHeaderProfileClick,
+                    onBrandClick = onHeaderHomeClick,
+                    onNotificationsClick = onHeaderNotifClick,
+                    onLogoClick = onHeaderLogoClick,
+                )
             }
 
             key(webView) {
@@ -1905,6 +2074,174 @@ private fun OfflineErrorView(
                     )
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PersistentPortalHeader(
+    headerState: PortalHeaderState,
+    onProfileClick: () -> Unit,
+    onBrandClick: () -> Unit,
+    onNotificationsClick: () -> Unit,
+    onLogoClick: () -> Unit,
+) {
+    val displayTitle = headerState.brandTitle
+        .ifBlank { stringResource(R.string.app_name) }
+        .uppercase()
+
+    Surface(
+        color = ComposeColor.White,
+        shadowElevation = 2.dp,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("persistent_header_bar"),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(60.dp)
+                    .padding(horizontal = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Left: Profile Avatar Circle (48.dp touch target, 40.dp visual circle)
+                IconButton(
+                    onClick = onProfileClick,
+                    modifier = Modifier.testTag("header_profile_button"),
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(ComposeColor(0xFFF1F5F9))
+                            .border(2.dp, ComposeColor(0xFF0F2B5B), CircleShape),
+                    ) {
+                        if (!headerState.avatarUrl.isNullOrBlank()) {
+                            AsyncImage(
+                                model = headerState.avatarUrl,
+                                contentDescription = stringResource(R.string.cd_header_profile),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(CircleShape),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Person,
+                                contentDescription = stringResource(R.string.cd_header_profile),
+                                tint = ComposeColor(0xFF0F172A),
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+                }
+
+                // Center: Bold Royal Blue Brand Name (tap returns to Dashboard)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable(
+                            role = Role.Button,
+                            onClick = onBrandClick,
+                        )
+                        .padding(horizontal = 6.dp)
+                        .testTag("header_brand_title"),
+                ) {
+                    Text(
+                        text = displayTitle,
+                        color = ComposeColor(0xFF1D4ED8),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        letterSpacing = 0.4.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+
+                // Right: Notice/Chat Bubble Button + Circular Site Logo Button
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onNotificationsClick,
+                        modifier = Modifier.testTag("header_notif_button"),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.size(42.dp),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(ComposeColor(0xFFF8FAFC))
+                                    .border(1.dp, ComposeColor(0xFFE2E8F0), CircleShape),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.ChatBubbleOutline,
+                                    contentDescription = stringResource(R.string.cd_header_notifications),
+                                    tint = ComposeColor(0xFF334155),
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
+
+                            if (headerState.unreadNoticeCount > 0) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .offset(x = 1.dp, y = (-1).dp)
+                                        .background(ComposeColor(0xFFE11D48), CircleShape)
+                                        .border(1.5.dp, ComposeColor.White, CircleShape)
+                                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                                ) {
+                                    Text(
+                                        text = if (headerState.unreadNoticeCount > 99) "99+" else headerState.unreadNoticeCount.toString(),
+                                        color = ComposeColor.White,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        lineHeight = 10.sp,
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    IconButton(
+                        onClick = onLogoClick,
+                        modifier = Modifier.testTag("header_logo_button"),
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(CircleShape)
+                                .background(ComposeColor(0xFF0F172A))
+                                .border(2.dp, ComposeColor(0xFF1E293B), CircleShape),
+                        ) {
+                            AsyncImage(
+                                model = headerState.logoUrl ?: R.drawable.img_mubarak_logo,
+                                contentDescription = stringResource(R.string.cd_header_level_logo),
+                                error = painterResource(R.drawable.img_mubarak_logo),
+                                fallback = painterResource(R.drawable.img_mubarak_logo),
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(CircleShape),
+                            )
+                        }
+                    }
+                }
+            }
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = ComposeColor(0xFFE5EAF2),
+            )
         }
     }
 }

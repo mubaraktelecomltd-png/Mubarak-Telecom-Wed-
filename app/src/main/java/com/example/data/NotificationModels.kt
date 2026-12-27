@@ -33,6 +33,14 @@ enum class FcmConfigStatus {
     PENDING_CONFIG,
 }
 
+data class PortalHeaderState(
+    val brandTitle: String = "",
+    val avatarUrl: String? = null,
+    val logoUrl: String? = null,
+    val unreadNoticeCount: Int = 0,
+    val pendingDashboardModal: String? = null,
+)
+
 data class PortalUiState(
     val activeTab: MainTab = MainTab.PORTAL,
     val pendingWebUrl: String? = null,
@@ -56,6 +64,7 @@ data class PortalUiState(
     val isAppLocked: Boolean = false,
     val showEnableBiometricDialog: Boolean = false,
     val biometricError: String? = null,
+    val headerState: PortalHeaderState = PortalHeaderState(),
 ) {
     val unreadAlertCount: Int
         get() = alerts.count { !it.isRead }
