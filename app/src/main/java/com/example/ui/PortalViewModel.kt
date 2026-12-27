@@ -15,6 +15,8 @@ import com.example.data.PushAlertItem
 import com.example.data.StartPageOption
 import com.example.notifications.NotificationHelper
 import com.example.security.BiometricHelper
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,6 +33,9 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
     val uiState: StateFlow<PortalUiState> = _uiState.asStateFlow()
 
     private var backgroundedAtElapsed: Long = 0L
+    private var biometricPromptDelayJob: Job? = null
+    private var hasPromptedThisLoginSession: Boolean = false
+    private var hasPassedAuthThisLaunch: Boolean = false
 
     init {
         viewModelScope.launch {
@@ -51,22 +56,39 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         viewModelScope.launch {
-            store.biometricLockEnabledFlow.collect { enabled ->
-                val supported = BiometricHelper.canAuthenticate(app)
-                // Do NOT force-lock on cold start before reaching an authenticated page;
-                // the portal's own /user/login and /user/pin-verify screens handle initial auth.
-                _uiState.update {
-                    it.copy(
-                        isBiometricSupported = supported,
-                        isBiometricLockEnabled = enabled,
-                        isAppLocked = if (!enabled || !supported) false else it.isAppLocked,
+            store.biometricPrefsFlow.collect { prefs ->
+                val caps = BiometricHelper.getCapabilities(app)
+                val currentUrl = _uiState.value.currentPageUrl
+                val isAuthOrPay = PortalConfig.isAuthOrPublicPath(currentUrl) ||
+                    PortalConfig.isPaymentGatewayUrl(currentUrl)
+                val shouldColdLock = prefs.isEnabled &&
+                    caps.canAuthenticate &&
+                    !hasPassedAuthThisLaunch &&
+                    !isAuthOrPay &&
+                    PortalConfig.isAuthenticatedPortalPath(currentUrl)
+                _uiState.update { state ->
+                    state.copy(
+                        isBiometricSupported = caps.canAuthenticate,
+                        hasBiometricHardware = caps.hasHardware,
+                        isBiometricEnrolled = caps.isEnrolled,
+                        biometricStatusCode = caps.statusCode,
+                        isBiometricLockEnabled = prefs.isEnabled,
+                        biometricPromptCount = prefs.promptShownCount,
+                        biometricPromptShown = prefs.legacyPromptShown ||
+                            prefs.promptShownCount >= PortalConfig.MAX_BIOMETRIC_PROMPT_COUNT,
+                        biometricPrefsLoaded = true,
+                        isAppLocked = when {
+                            !prefs.isEnabled || !caps.canAuthenticate -> false
+                            shouldColdLock -> true
+                            else -> state.isAppLocked
+                        },
                     )
                 }
-            }
-        }
-        viewModelScope.launch {
-            store.biometricPromptShownFlow.collect { shown ->
-                _uiState.update { it.copy(biometricPromptShown = shown) }
+                if (!prefs.isEnabled && !_uiState.value.isLoadingPage &&
+                    PortalConfig.isDashboardUiInjectionAllowed(currentUrl)
+                ) {
+                    scheduleBiometricPromptAfterDashboard()
+                }
             }
         }
         refreshEnvironmentStatus(fetchToken = true)
@@ -75,12 +97,16 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
     fun refreshEnvironmentStatus(fetchToken: Boolean = false) {
         val hasPerm = NotificationHelper.hasNotificationPermission(app)
         val fcmStatus = NotificationHelper.getFcmConfigStatus(app)
-        val biometricSupported = BiometricHelper.canAuthenticate(app)
+        val caps = BiometricHelper.getCapabilities(app)
         _uiState.update {
             it.copy(
                 hasNotificationPermission = hasPerm,
                 fcmStatus = fcmStatus,
-                isBiometricSupported = biometricSupported,
+                isBiometricSupported = caps.canAuthenticate,
+                hasBiometricHardware = caps.hasHardware,
+                isBiometricEnrolled = caps.isEnrolled,
+                biometricStatusCode = caps.statusCode,
+                isAppLocked = if (!caps.canAuthenticate) false else it.isAppLocked,
             )
         }
         if (fetchToken && fcmStatus == com.example.data.FcmConfigStatus.CONFIGURED) {
@@ -188,6 +214,15 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
 
     fun onPageStarted(url: String) {
         val isAuthPage = PortalConfig.isAuthOrPublicPath(url)
+        val isPaymentPage = PortalConfig.isPaymentGatewayUrl(url)
+        if (isAuthPage || isPaymentPage) {
+            biometricPromptDelayJob?.cancel()
+            biometricPromptDelayJob = null
+        }
+        if (isAuthPage && isLoginOrPinUrl(url)) {
+            hasPassedAuthThisLaunch = true
+            hasPromptedThisLoginSession = false
+        }
         _uiState.update {
             it.copy(
                 currentPageUrl = url,
@@ -196,13 +231,23 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                 errorMessage = null,
                 isAppLocked = if (isAuthPage) false else it.isAppLocked,
                 biometricError = if (isAuthPage) null else it.biometricError,
+                showEnableBiometricDialog = if (isAuthPage || isPaymentPage) false else it.showEnableBiometricDialog,
             )
         }
     }
 
     fun onPageFinished(url: String, title: String?, canGoBack: Boolean, canGoForward: Boolean) {
         val isAuthPage = PortalConfig.isAuthOrPublicPath(url)
-        val shouldOfferBiometric = shouldPromptBiometricSetup(url)
+        val isPaymentPage = PortalConfig.isPaymentGatewayUrl(url)
+        val caps = BiometricHelper.getCapabilities(app)
+        val state = _uiState.value
+        val shouldColdLock = !hasPassedAuthThisLaunch &&
+            !isAuthPage &&
+            !isPaymentPage &&
+            PortalConfig.isAuthenticatedPortalPath(url) &&
+            state.biometricPrefsLoaded &&
+            state.isBiometricLockEnabled &&
+            caps.canAuthenticate
         _uiState.update {
             it.copy(
                 currentPageUrl = url,
@@ -211,49 +256,122 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                 pageProgress = 100,
                 canGoBack = canGoBack,
                 canGoForward = canGoForward,
-                isAppLocked = if (isAuthPage) false else it.isAppLocked,
+                isBiometricSupported = caps.canAuthenticate,
+                hasBiometricHardware = caps.hasHardware,
+                isBiometricEnrolled = caps.isEnrolled,
+                biometricStatusCode = caps.statusCode,
+                isAppLocked = when {
+                    isAuthPage || !caps.canAuthenticate || !it.isBiometricLockEnabled -> false
+                    shouldColdLock -> true
+                    else -> it.isAppLocked
+                },
                 biometricError = if (isAuthPage) null else it.biometricError,
-                showEnableBiometricDialog = if (shouldOfferBiometric) true else it.showEnableBiometricDialog,
             )
         }
-    }
-
-    private fun shouldPromptBiometricSetup(url: String): Boolean {
-        val state = _uiState.value
-        if (!state.isBiometricSupported || state.isBiometricLockEnabled || state.biometricPromptShown) {
-            return false
+        if (PortalConfig.isDashboardUiInjectionAllowed(url) && !isPaymentPage && !shouldColdLock) {
+            scheduleBiometricPromptAfterDashboard()
         }
-        return PortalConfig.isAuthenticatedPortalPath(url)
     }
 
-    fun onAppBackgrounded() {
-        backgroundedAtElapsed = SystemClock.elapsedRealtime()
+    private fun isLoginOrPinUrl(url: String): Boolean {
+        val path = runCatching { Uri.parse(url).path.orEmpty().lowercase() }.getOrDefault("")
+        return path == "/login" ||
+            path.startsWith("/user/login") ||
+            path.startsWith("/user/register") ||
+            path.startsWith("/user/pin-verify") ||
+            path.startsWith("/user/quick-pin-login")
     }
 
-    fun onAppForegrounded() {
+    private fun canShowBiometricSetupPrompt(): Boolean {
         val state = _uiState.value
-        val elapsedAway = if (backgroundedAtElapsed > 0L) {
-            SystemClock.elapsedRealtime() - backgroundedAtElapsed
-        } else {
-            0L
-        }
-        val onAuthenticatedDashboard = PortalConfig.isAuthenticatedPortalPath(state.currentPageUrl)
-        val shouldRelock = elapsedAway >= BIOMETRIC_RELOCK_TIMEOUT_MS &&
-            onAuthenticatedDashboard &&
-            state.isBiometricLockEnabled &&
-            BiometricHelper.canAuthenticate(app)
-        if (shouldRelock) {
+        if (!state.biometricPrefsLoaded) return false
+        if (!state.isBiometricSupported) return false
+        if (state.isBiometricLockEnabled) return false
+        if (state.biometricPromptCount >= PortalConfig.MAX_BIOMETRIC_PROMPT_COUNT) return false
+        if (hasPromptedThisLoginSession) return false
+        if (state.isAppLocked) return false
+        if (state.showEnableBiometricDialog) return false
+        return PortalConfig.isDashboardUiInjectionAllowed(state.currentPageUrl) &&
+            !PortalConfig.isPaymentGatewayUrl(state.currentPageUrl)
+    }
+
+    private fun scheduleBiometricPromptAfterDashboard() {
+        if (!canShowBiometricSetupPrompt()) return
+        biometricPromptDelayJob?.cancel()
+        biometricPromptDelayJob = viewModelScope.launch {
+            delay(BIOMETRIC_PROMPT_DELAY_MS)
+            val freshCaps = BiometricHelper.getCapabilities(app)
             _uiState.update {
                 it.copy(
-                    isAppLocked = true,
-                    biometricError = null,
+                    isBiometricSupported = freshCaps.canAuthenticate,
+                    hasBiometricHardware = freshCaps.hasHardware,
+                    isBiometricEnrolled = freshCaps.isEnrolled,
+                    biometricStatusCode = freshCaps.statusCode,
+                )
+            }
+            if (!freshCaps.canAuthenticate || !canShowBiometricSetupPrompt()) return@launch
+            hasPromptedThisLoginSession = true
+            val newCount = store.incrementBiometricPromptCount()
+            _uiState.update {
+                it.copy(
+                    biometricPromptCount = newCount,
+                    biometricPromptShown = newCount >= PortalConfig.MAX_BIOMETRIC_PROMPT_COUNT,
+                    showEnableBiometricDialog = true,
                 )
             }
         }
     }
 
+    fun onAppBackgrounded() {
+        biometricPromptDelayJob?.cancel()
+        biometricPromptDelayJob = null
+        backgroundedAtElapsed = SystemClock.elapsedRealtime()
+    }
+
+    fun onAppForegrounded() {
+        val caps = BiometricHelper.getCapabilities(app)
+        val state = _uiState.value
+        _uiState.update {
+            it.copy(
+                isBiometricSupported = caps.canAuthenticate,
+                hasBiometricHardware = caps.hasHardware,
+                isBiometricEnrolled = caps.isEnrolled,
+                biometricStatusCode = caps.statusCode,
+            )
+        }
+        val elapsedAway = if (backgroundedAtElapsed > 0L) {
+            SystemClock.elapsedRealtime() - backgroundedAtElapsed
+        } else {
+            0L
+        }
+        val onAuthenticatedPage = PortalConfig.isAuthenticatedPortalPath(state.currentPageUrl) &&
+            !PortalConfig.isPaymentGatewayUrl(state.currentPageUrl)
+        val shouldRelock = elapsedAway >= BIOMETRIC_RELOCK_TIMEOUT_MS &&
+            onAuthenticatedPage &&
+            state.isBiometricLockEnabled &&
+            caps.canAuthenticate
+        if (shouldRelock) {
+            biometricPromptDelayJob?.cancel()
+            biometricPromptDelayJob = null
+            _uiState.update {
+                it.copy(
+                    isAppLocked = true,
+                    showEnableBiometricDialog = false,
+                    biometricError = null,
+                )
+            }
+        } else if (
+            !state.isLoadingPage &&
+            PortalConfig.isDashboardUiInjectionAllowed(state.currentPageUrl) &&
+            !state.isBiometricLockEnabled
+        ) {
+            scheduleBiometricPromptAfterDashboard()
+        }
+    }
+
     fun unlockApp() {
         backgroundedAtElapsed = 0L
+        hasPassedAuthThisLaunch = true
         _uiState.update {
             it.copy(
                 isAppLocked = false,
@@ -267,9 +385,12 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun enableBiometricLock() {
+        biometricPromptDelayJob?.cancel()
+        biometricPromptDelayJob = null
+        hasPassedAuthThisLaunch = true
+        hasPromptedThisLoginSession = true
         viewModelScope.launch {
-            store.setBiometricLockEnabled(true)
-            store.setBiometricPromptShown(true)
+            store.markBiometricEnabledAndComplete()
         }
         _uiState.update {
             it.copy(
@@ -295,12 +416,11 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     fun dismissEnableBiometricDialog() {
-        viewModelScope.launch {
-            store.setBiometricPromptShown(true)
-        }
+        biometricPromptDelayJob?.cancel()
+        biometricPromptDelayJob = null
+        hasPromptedThisLoginSession = true
         _uiState.update {
             it.copy(
-                biometricPromptShown = true,
                 showEnableBiometricDialog = false,
             )
         }
@@ -308,18 +428,20 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
 
     fun usePasswordFallback(): String {
         backgroundedAtElapsed = 0L
+        hasPassedAuthThisLaunch = true
         _uiState.update {
             it.copy(
                 isAppLocked = false,
                 biometricError = null,
-                pendingWebUrl = PortalConfig.LOGIN_URL,
+                pendingWebUrl = PortalConfig.PIN_VERIFY_URL,
             )
         }
-        return PortalConfig.LOGIN_URL
+        return PortalConfig.PIN_VERIFY_URL
     }
 
     companion object {
         private const val BIOMETRIC_RELOCK_TIMEOUT_MS = 30_000L
+        private const val BIOMETRIC_PROMPT_DELAY_MS = 1_800L
     }
 
     fun onProgressChanged(progress: Int) {

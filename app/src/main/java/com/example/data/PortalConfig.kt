@@ -5,6 +5,7 @@ import java.util.Locale
 
 object PortalConfig {
     const val LOGIN_URL = "https://demo5.mubkbd.top/user/login"
+    const val PIN_VERIFY_URL = "https://demo5.mubkbd.top/user/pin-verify"
     const val HOME_URL = "https://demo5.mubkbd.top/"
     const val ALLOWED_HOST = "demo5.mubkbd.top"
     const val ALLOWED_ROOT_DOMAIN = "mubkbd.top"
@@ -16,6 +17,7 @@ object PortalConfig {
     const val EXTRA_TARGET_URL = "extra_target_url"
     const val EXTRA_OPEN_TAB = "extra_open_tab"
     const val MAX_STORED_ALERTS = 100
+    const val MAX_BIOMETRIC_PROMPT_COUNT = 3
 
     fun isTrustedPortalUrl(rawUrl: String?): Boolean {
         if (rawUrl.isNullOrBlank()) return false

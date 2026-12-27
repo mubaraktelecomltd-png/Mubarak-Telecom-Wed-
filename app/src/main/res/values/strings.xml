@@ -106,22 +106,27 @@
     <!-- Biometric / Fingerprint Login -->
     <string name="biometric_prompt_title">ফিঙ্গারপ্রিন্ট যাচাই</string>
     <string name="biometric_prompt_subtitle">Mubarak Telecom-এ প্রবেশ করতে আপনার ফিঙ্গারপ্রিন্ট দিন</string>
-    <string name="biometric_prompt_negative">পাসওয়ার্ড দিয়ে লগইন</string>
+    <string name="biometric_prompt_negative">PIN দিয়ে লগইন</string>
     <string name="biometric_prompt_web_negative">PIN ব্যবহার করুন</string>
     <string name="biometric_lock_title">অ্যাপ লক করা আছে</string>
-    <string name="biometric_lock_subtitle">নিরাপদে ড্যাশবোর্ডে প্রবেশ করতে ফিঙ্গারপ্রিন্ট বা ফেস যাচাই করুন</string>
+    <string name="biometric_lock_subtitle">ড্যাশবোর্ডে প্রবেশ করতে ফিঙ্গারপ্রিন্ট দিন অথবা PIN ব্যবহার করুন</string>
     <string name="biometric_btn_unlock">ফিঙ্গারপ্রিন্ট দিয়ে খুলুন</string>
-    <string name="biometric_btn_password">পাসওয়ার্ড দিয়ে লগইন করুন</string>
+    <string name="biometric_btn_password">PIN দিয়ে লগইন করুন</string>
     <string name="biometric_cd_icon">ফিঙ্গারপ্রিন্ট আইকন</string>
+    <string name="biometric_enable_badge">দ্রুত ও নিরাপদ লগইন</string>
     <string name="biometric_enable_dialog_title">ফিঙ্গারপ্রিন্ট লক চালু করবেন?</string>
-    <string name="biometric_enable_dialog_body">পরের বার অ্যাপ খুললেই দ্রুত ও নিরাপদে প্রবেশ করতে ফিঙ্গারপ্রিন্ট ব্যবহার করতে পারবেন।</string>
+    <string name="biometric_enable_dialog_body">একবার চালু করলে অ্যাপ আনইনস্টল না করা পর্যন্ত আপনি ফিঙ্গারপ্রিন্ট ও PIN দুটো দিয়েই লগইন করতে পারবেন।</string>
+    <string name="biometric_chip_fingerprint">ফিঙ্গারপ্রিন্ট</string>
+    <string name="biometric_chip_pin">PIN লগইন</string>
     <string name="biometric_enable_confirm">চালু করুন</string>
     <string name="biometric_enable_cancel">এখন নয়</string>
-    <string name="biometric_msg_enabled">ফিঙ্গারপ্রিন্ট লক সফলভাবে চালু হয়েছে</string>
+    <string name="biometric_prompt_attempt_note">সর্বোচ্চ %2$d বার লগইনে দেখানো হবে (%1$d/%2$d)</string>
+    <string name="biometric_msg_enabled">ফিঙ্গারপ্রিন্ট লক চালু হয়েছে — এখন ফিঙ্গারপ্রিন্ট ও PIN দুটো দিয়েই লগইন করতে পারবেন</string>
+    <string name="biometric_msg_enable_cancelled">ফিঙ্গারপ্রিন্ট চালু হয়নি। আপনি PIN দিয়েই লগইন করতে পারবেন।</string>
     <string name="biometric_msg_failed">ফিঙ্গারপ্রিন্ট মেলেনি, আবার চেষ্টা করুন</string>
-    <string name="biometric_msg_none_enrolled">এই ফোনে ফিঙ্গারপ্রিন্ট/ফেস লক নিবন্ধিত নেই। ফোনের Settings → Security থেকে ফিঙ্গারপ্রিন্ট যোগ করুন।</string>
-    <string name="biometric_msg_no_hardware">এই ডিভাইসে ফিঙ্গারপ্রিন্ট সেন্সর নেই।</string>
-    <string name="biometric_msg_hw_unavailable">ফিঙ্গারপ্রিন্ট সেন্সর এই মুহূর্তে ব্যস্ত বা পাওয়া যাচ্ছে না।</string>
+    <string name="biometric_msg_none_enrolled">এই ফোনে ফিঙ্গারপ্রিন্ট নিবন্ধিত নেই। ফোনের Settings → Security থেকে ফিঙ্গারপ্রিন্ট যোগ করুন অথবা PIN ব্যবহার করুন।</string>
+    <string name="biometric_msg_no_hardware">এই ডিভাইসে ফিঙ্গারপ্রিন্ট সেন্সর নেই। PIN দিয়ে লগইন করুন।</string>
+    <string name="biometric_msg_hw_unavailable">ফিঙ্গারপ্রিন্ট সেন্সর এই মুহূর্তে পাওয়া যাচ্ছে না। PIN দিয়ে চেষ্টা করুন।</string>
 
     <!-- Contact Picker (Flexiload / Topup) -->
     <string name="contact_picker_title">Topup</string>

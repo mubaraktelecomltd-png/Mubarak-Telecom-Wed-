@@ -5,6 +5,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -23,6 +24,7 @@ class PortalStore(private val context: Context) {
     private val alertsJsonKey = stringPreferencesKey("alerts_json")
     private val biometricLockEnabledKey = booleanPreferencesKey("biometric_lock_enabled")
     private val biometricPromptShownKey = booleanPreferencesKey("biometric_prompt_shown")
+    private val biometricPromptCountKey = intPreferencesKey("biometric_prompt_count")
 
     val fcmTokenFlow: Flow<String?> = context.portalDataStore.data.map { prefs ->
         prefs[fcmTokenKey]?.takeIf { it.isNotBlank() }
@@ -34,6 +36,15 @@ class PortalStore(private val context: Context) {
 
     val alertsFlow: Flow<List<PushAlertItem>> = context.portalDataStore.data.map { prefs ->
         decodeAlerts(prefs[alertsJsonKey])
+    }
+
+    val biometricPrefsFlow: Flow<BiometricPrefs> = context.portalDataStore.data.map { prefs ->
+        BiometricPrefs(
+            isEnabled = prefs[biometricLockEnabledKey] ?: false,
+            promptShownCount = (prefs[biometricPromptCountKey] ?: 0)
+                .coerceIn(0, PortalConfig.MAX_BIOMETRIC_PROMPT_COUNT),
+            legacyPromptShown = prefs[biometricPromptShownKey] ?: false,
+        )
     }
 
     val biometricLockEnabledFlow: Flow<Boolean> = context.portalDataStore.data.map { prefs ->
@@ -61,6 +72,26 @@ class PortalStore(private val context: Context) {
         context.portalDataStore.edit { prefs ->
             prefs[biometricLockEnabledKey] = enabled
         }
+    }
+
+    suspend fun markBiometricEnabledAndComplete() {
+        context.portalDataStore.edit { prefs ->
+            prefs[biometricLockEnabledKey] = true
+            prefs[biometricPromptShownKey] = true
+        }
+    }
+
+    suspend fun incrementBiometricPromptCount(): Int {
+        var updated = 0
+        context.portalDataStore.edit { prefs ->
+            val current = prefs[biometricPromptCountKey] ?: 0
+            updated = (current + 1).coerceAtMost(PortalConfig.MAX_BIOMETRIC_PROMPT_COUNT)
+            prefs[biometricPromptCountKey] = updated
+            if (updated >= PortalConfig.MAX_BIOMETRIC_PROMPT_COUNT) {
+                prefs[biometricPromptShownKey] = true
+            }
+        }
+        return updated
     }
 
     suspend fun setBiometricPromptShown(shown: Boolean) {

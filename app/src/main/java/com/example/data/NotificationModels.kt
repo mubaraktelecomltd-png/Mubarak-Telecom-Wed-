@@ -41,6 +41,12 @@ data class PortalHeaderState(
     val pendingDashboardModal: String? = null,
 )
 
+data class BiometricPrefs(
+    val isEnabled: Boolean = false,
+    val promptShownCount: Int = 0,
+    val legacyPromptShown: Boolean = false,
+)
+
 data class PortalUiState(
     val activeTab: MainTab = MainTab.PORTAL,
     val pendingWebUrl: String? = null,
@@ -59,7 +65,12 @@ data class PortalUiState(
     val startPage: StartPageOption = StartPageOption.LOGIN,
     val alerts: List<PushAlertItem> = emptyList(),
     val isBiometricSupported: Boolean = false,
+    val hasBiometricHardware: Boolean = false,
+    val isBiometricEnrolled: Boolean = false,
+    val biometricStatusCode: String = "NO_HARDWARE",
     val isBiometricLockEnabled: Boolean = false,
+    val biometricPromptCount: Int = 0,
+    val biometricPrefsLoaded: Boolean = false,
     val biometricPromptShown: Boolean = false,
     val isAppLocked: Boolean = false,
     val showEnableBiometricDialog: Boolean = false,

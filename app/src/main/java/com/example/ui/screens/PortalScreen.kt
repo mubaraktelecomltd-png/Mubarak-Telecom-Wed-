@@ -104,7 +104,11 @@ class MubkJsBridge(
     @Volatile var isAllowedOrigin: Boolean = false,
     @Volatile var hasNotificationPermission: Boolean = false,
     @Volatile var isBiometricSupported: Boolean = false,
+    @Volatile var hasBiometricHardwareFlag: Boolean = false,
+    @Volatile var isBiometricEnrolledFlag: Boolean = false,
+    @Volatile var biometricStatusCodeValue: String = "NO_HARDWARE",
     @Volatile var isBiometricLockEnabledFlag: Boolean = false,
+    @Volatile var biometricPromptCountValue: Int = 0,
 ) {
     internal fun userAgentVersion(): String = appVersion.ifBlank { "1.0" }
 
@@ -147,6 +151,18 @@ class MubkJsBridge(
 
     @JavascriptInterface
     fun isBiometricAvailable(): Boolean = isAllowedOrigin && isBiometricSupported
+
+    @JavascriptInterface
+    fun hasBiometricHardware(): Boolean = isAllowedOrigin && hasBiometricHardwareFlag
+
+    @JavascriptInterface
+    fun isBiometricEnrolled(): Boolean = isAllowedOrigin && isBiometricEnrolledFlag
+
+    @JavascriptInterface
+    fun getBiometricStatus(): String = if (isAllowedOrigin) biometricStatusCodeValue else "NO_HARDWARE"
+
+    @JavascriptInterface
+    fun getBiometricPromptCount(): Int = if (isAllowedOrigin) biometricPromptCountValue else 0
 
     @JavascriptInterface
     fun isBiometricLockEnabled(): Boolean = isAllowedOrigin && isBiometricLockEnabledFlag
@@ -1481,13 +1497,28 @@ fun injectWebViewCompatibilityFixes(
 fun dispatchBiometricStatusToWebView(webView: WebView, jsBridge: MubkJsBridge) {
     if (!jsBridge.isAllowedOrigin) return
     val supported = jsBridge.isBiometricSupported
+    val hasHardware = jsBridge.hasBiometricHardwareFlag
+    val isEnrolled = jsBridge.isBiometricEnrolledFlag
+    val statusCode = JSONObject.quote(jsBridge.biometricStatusCodeValue)
     val lockEnabled = jsBridge.isBiometricLockEnabledFlag
+    val promptCount = jsBridge.biometricPromptCountValue
     val script = """
         (function() {
             window.__MUBK_BIOMETRIC_SUPPORTED__ = $supported;
+            window.__MUBK_BIOMETRIC_HAS_HARDWARE__ = $hasHardware;
+            window.__MUBK_BIOMETRIC_ENROLLED__ = $isEnrolled;
+            window.__MUBK_BIOMETRIC_STATUS__ = $statusCode;
             window.__MUBK_BIOMETRIC_LOCK_ENABLED__ = $lockEnabled;
+            window.__MUBK_BIOMETRIC_PROMPT_COUNT__ = $promptCount;
             window.dispatchEvent(new CustomEvent('mubk:biometric-status', {
-                detail: { supported: $supported, lockEnabled: $lockEnabled }
+                detail: {
+                    supported: $supported,
+                    hasHardware: $hasHardware,
+                    isEnrolled: $isEnrolled,
+                    status: $statusCode,
+                    lockEnabled: $lockEnabled,
+                    promptCount: $promptCount
+                }
             }));
         })();
     """.trimIndent()
