@@ -1750,7 +1750,8 @@ fun dispatchLiveHeaderSync(webView: WebView, jsBridge: MubkJsBridge) {
                     'flexiload', 'recharge', 'send money', 'transfer', 'history',
                     'profile', 'settings', 'add balance', 'add money', 'drive pack',
                     'regular pack', 'pay bill', 'notifications', 'notice', 'talikhata',
-                    'demo5.mubkbd.top', 'localhost', '404', '500', 'error', 'loading'
+                    'demo5.mubkbd.top', 'localhost', '404', '500', 'error', 'loading',
+                    'telecom server pro', 'laravel'
                 ];
                 return blocked.indexOf(lower) !== -1;
             }

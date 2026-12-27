@@ -33,7 +33,18 @@ class PortalStore(private val context: Context) {
     }
 
     val siteBrandTitleFlow: Flow<String?> = context.portalDataStore.data.map { prefs ->
-        prefs[siteBrandTitleKey]?.takeIf { it.isNotBlank() }
+        prefs[siteBrandTitleKey]
+            ?.trim()
+            ?.takeIf { it.isNotBlank() && !isFallbackSiteName(it) }
+    }
+
+    private fun isFallbackSiteName(name: String): Boolean {
+        return name.trim().lowercase() in setOf(
+            "telecom server pro",
+            "laravel",
+            "dashboard",
+            "home",
+        )
     }
 
     val siteLogoUrlFlow: Flow<String?> = context.portalDataStore.data.map { prefs ->
@@ -74,7 +85,7 @@ class PortalStore(private val context: Context) {
 
     suspend fun saveSiteBrandTitle(title: String) {
         val clean = title.trim().take(48)
-        if (clean.isBlank()) return
+        if (clean.isBlank() || isFallbackSiteName(clean)) return
         context.portalDataStore.edit { prefs ->
             if (prefs[siteBrandTitleKey] != clean) {
                 prefs[siteBrandTitleKey] = clean

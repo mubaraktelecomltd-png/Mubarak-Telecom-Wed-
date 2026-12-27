@@ -235,7 +235,10 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
         logoUrl: String?,
         unreadCount: Int,
     ) {
-        val cleanBrand = brandTitle.trim().take(48)
+        val rawBrand = brandTitle.trim().take(48)
+        val cleanBrand = rawBrand.takeIf {
+            it.isNotBlank() && it.lowercase() !in FALLBACK_SITE_NAMES
+        }.orEmpty()
         val cleanAvatar = avatarUrl?.trim()?.takeIf { it.startsWith("https://") }
         val cleanLogo = logoUrl?.trim()?.takeIf { it.startsWith("https://") }
         val previous = _uiState.value.headerState
@@ -516,6 +519,12 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
     companion object {
         private const val BIOMETRIC_RELOCK_TIMEOUT_MS = 30_000L
         private const val BIOMETRIC_PROMPT_DELAY_MS = 1_800L
+        private val FALLBACK_SITE_NAMES = setOf(
+            "telecom server pro",
+            "laravel",
+            "dashboard",
+            "home",
+        )
     }
 
     fun onProgressChanged(progress: Int) {
