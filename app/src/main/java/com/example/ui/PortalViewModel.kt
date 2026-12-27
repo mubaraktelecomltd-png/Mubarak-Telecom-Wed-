@@ -15,6 +15,7 @@ import com.example.data.PushAlertItem
 import com.example.data.StartPageOption
 import com.example.notifications.NotificationHelper
 import com.example.security.BiometricHelper
+import com.example.security.BiometricInstallGuard
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +37,7 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
     private var biometricPromptDelayJob: Job? = null
     private var hasPromptedThisLoginSession: Boolean = false
     private var hasPassedAuthThisLaunch: Boolean = false
+    private var isSplashCurrentlyVisible: Boolean = true
 
     init {
         viewModelScope.launch {
@@ -56,6 +58,11 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         viewModelScope.launch {
+            // Reset biometric state if this is a fresh install (guards against OEM cloud backup restores)
+            val isExistingInstall = BiometricInstallGuard.ensureInstallMarker(app)
+            if (!isExistingInstall) {
+                store.resetBiometricForFreshInstall()
+            }
             store.biometricPrefsFlow.collect { prefs ->
                 val caps = BiometricHelper.getCapabilities(app)
                 val currentUrl = _uiState.value.currentPageUrl
@@ -92,6 +99,25 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         refreshEnvironmentStatus(fetchToken = true)
+    }
+
+    fun setSplashVisible(visible: Boolean) {
+        if (isSplashCurrentlyVisible == visible) return
+        isSplashCurrentlyVisible = visible
+        if (visible) {
+            biometricPromptDelayJob?.cancel()
+            biometricPromptDelayJob = null
+        } else {
+            val state = _uiState.value
+            if (
+                !state.isLoadingPage &&
+                !state.isAppLocked &&
+                !state.isBiometricLockEnabled &&
+                PortalConfig.isDashboardUiInjectionAllowed(state.currentPageUrl)
+            ) {
+                scheduleBiometricPromptAfterDashboard()
+            }
+        }
     }
 
     fun refreshEnvironmentStatus(fetchToken: Boolean = false) {
@@ -284,6 +310,7 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun canShowBiometricSetupPrompt(): Boolean {
         val state = _uiState.value
+        if (isSplashCurrentlyVisible) return false
         if (!state.biometricPrefsLoaded) return false
         if (!state.isBiometricSupported) return false
         if (state.isBiometricLockEnabled) return false
@@ -389,6 +416,7 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
         biometricPromptDelayJob = null
         hasPassedAuthThisLaunch = true
         hasPromptedThisLoginSession = true
+        BiometricInstallGuard.touchInstallMarker(app)
         viewModelScope.launch {
             store.markBiometricEnabledAndComplete()
         }

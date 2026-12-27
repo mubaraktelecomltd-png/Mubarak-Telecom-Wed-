@@ -96,6 +96,7 @@ class MubkJsBridge(
     private val appVersion: String,
     private val onRequestBiometricAuth: (callbackName: String) -> Unit = {},
     private val onSetBiometricLockEnabled: (enabled: Boolean) -> Unit = {},
+    private val onOpenBiometricSettings: () -> Unit = {},
     private val onHapticFeedback: () -> Unit = {},
     private val onHeaderInfoSynced: (brandTitle: String, avatarUrl: String?, logoUrl: String?, unreadCount: Int) -> Unit = { _, _, _, _ -> },
     private val onRequestContactPicker: () -> Unit = {},
@@ -178,6 +179,12 @@ class MubkJsBridge(
         if (!isAllowedOrigin) return
         if (!SAFE_JS_CALLBACK.matches(callbackName)) return
         onRequestBiometricAuth(callbackName)
+    }
+
+    @JavascriptInterface
+    fun openBiometricSettings() {
+        if (!isAllowedOrigin) return
+        onOpenBiometricSettings()
     }
 
     @JavascriptInterface
@@ -1977,10 +1984,13 @@ fun createConfiguredWebView(
         override fun onPageCommitVisible(view: WebView?, url: String?) {
             super.onPageCommitVisible(view, url)
             val currentUrl = url ?: return
-            jsBridge.isAllowedOrigin = PortalConfig.isExactPortalOrigin(currentUrl) &&
-                !PortalConfig.isPaymentGatewayUrl(currentUrl)
+            val isPaymentPage = PortalConfig.isPaymentGatewayUrl(currentUrl)
+            jsBridge.isAllowedOrigin = PortalConfig.isExactPortalOrigin(currentUrl) && !isPaymentPage
             if (view != null) {
                 injectWebViewCompatibilityFixes(view, jsBridge, currentUrl)
+                if (!isPaymentPage) {
+                    dispatchBiometricStatusToWebView(view, jsBridge)
+                }
             }
         }
 

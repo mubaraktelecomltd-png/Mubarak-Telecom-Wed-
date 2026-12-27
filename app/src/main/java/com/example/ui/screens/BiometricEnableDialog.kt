@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,11 +32,16 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -43,6 +52,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.R
+import kotlinx.coroutines.launch
 
 @Composable
 fun BiometricEnableDialog(
@@ -53,6 +63,26 @@ fun BiometricEnableDialog(
 ) {
     val view = LocalView.current
     val safeAttempt = promptAttempt.coerceIn(1, maxPromptAttempts)
+    val enterScale = remember { Animatable(0.92f) }
+    val enterAlpha = remember { Animatable(0f) }
+
+    LaunchedEffect(Unit) {
+        launch {
+            enterScale.animateTo(
+                targetValue = 1f,
+                animationSpec = spring(
+                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                    stiffness = Spring.StiffnessMediumLow,
+                ),
+            )
+        }
+        launch {
+            enterAlpha.animateTo(
+                targetValue = 1f,
+                animationSpec = tween(durationMillis = 180),
+            )
+        }
+    }
 
     Dialog(
         onDismissRequest = onDismissClick,
@@ -61,29 +91,32 @@ fun BiometricEnableDialog(
         Surface(
             shape = RoundedCornerShape(28.dp),
             color = Color.White,
-            shadowElevation = 16.dp,
+            shadowElevation = 18.dp,
             border = BorderStroke(1.dp, Color(0xFFE2E8F0)),
             modifier = Modifier
                 .padding(horizontal = 24.dp)
                 .fillMaxWidth()
                 .widthIn(max = 390.dp)
+                .scale(enterScale.value)
+                .alpha(enterAlpha.value)
                 .testTag("biometric_enable_dialog"),
         ) {
             Column(
                 modifier = Modifier.padding(horizontal = 24.dp, vertical = 26.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // Layered translucent halo + vibrant fingerprint badge
+                // Concentric ambient halo + royal-blue fingerprint emblem
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(84.dp)
+                        .size(92.dp)
                         .clip(CircleShape)
                         .background(
                             Brush.radialGradient(
                                 colors = listOf(
                                     Color(0xFFDBEAFE),
                                     Color(0xFFEFF6FF),
+                                    Color(0x00EFF6FF),
                                 ),
                             ),
                         ),
@@ -91,12 +124,12 @@ fun BiometricEnableDialog(
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(58.dp)
+                            .size(62.dp)
                             .clip(CircleShape)
                             .background(
                                 Brush.linearGradient(
                                     colors = listOf(
-                                        Color(0xFF1D4ED8),
+                                        Color(0xFF2563EB),
                                         Color(0xFF0047AB),
                                     ),
                                 ),
@@ -106,12 +139,12 @@ fun BiometricEnableDialog(
                             imageVector = Icons.Filled.Fingerprint,
                             contentDescription = stringResource(R.string.biometric_cd_icon),
                             tint = Color.White,
-                            modifier = Modifier.size(32.dp),
+                            modifier = Modifier.size(34.dp),
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Surface(
                     shape = RoundedCornerShape(999.dp),
@@ -139,7 +172,7 @@ fun BiometricEnableDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 Text(
                     text = stringResource(R.string.biometric_enable_dialog_title),
@@ -233,7 +266,28 @@ fun BiometricEnableDialog(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // 3-login visual stepper indicator
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    for (step in 1..maxPromptAttempts) {
+                        val isFilled = step <= safeAttempt
+                        Box(
+                            modifier = Modifier
+                                .height(5.dp)
+                                .width(if (step == safeAttempt) 18.dp else 6.dp)
+                                .clip(RoundedCornerShape(999.dp))
+                                .background(
+                                    if (isFilled) Color(0xFF0047AB) else Color(0xFFCBD5E1),
+                                ),
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(6.dp))
 
                 Text(
                     text = stringResource(
@@ -242,8 +296,20 @@ fun BiometricEnableDialog(
                         maxPromptAttempts,
                     ),
                     style = MaterialTheme.typography.labelSmall.copy(
-                        color = Color(0xFF94A3B8),
+                        color = Color(0xFF64748B),
                         fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                    ),
+                    textAlign = TextAlign.Center,
+                )
+
+                Spacer(modifier = Modifier.height(3.dp))
+
+                Text(
+                    text = stringResource(R.string.biometric_enable_note_reinstall),
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = Color(0xFF94A3B8),
+                        fontSize = 10.5.sp,
                     ),
                     textAlign = TextAlign.Center,
                 )
@@ -254,7 +320,7 @@ fun BiometricEnableDialog(
 
 @Composable
 private fun LoginMethodChip(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     label: String,
     accent: Color,
     background: Color,

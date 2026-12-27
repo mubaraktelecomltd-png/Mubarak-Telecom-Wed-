@@ -100,6 +100,14 @@ class PortalStore(private val context: Context) {
         }
     }
 
+    suspend fun resetBiometricForFreshInstall() {
+        context.portalDataStore.edit { prefs ->
+            prefs[biometricLockEnabledKey] = false
+            prefs[biometricPromptCountKey] = 0
+            prefs[biometricPromptShownKey] = false
+        }
+    }
+
     suspend fun addAlert(item: PushAlertItem) {
         context.portalDataStore.edit { prefs ->
             val current = decodeAlerts(prefs[alertsJsonKey]).toMutableList()

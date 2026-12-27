@@ -180,7 +180,20 @@ object BiometricHelper {
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
                 super.onAuthenticationError(errorCode, errString)
-                onError(errorCode, errString.toString())
+                val friendlyMessage = when (errorCode) {
+                    BiometricPrompt.ERROR_NO_BIOMETRICS ->
+                        activity.getString(R.string.biometric_msg_none_enrolled)
+                    BiometricPrompt.ERROR_HW_NOT_PRESENT ->
+                        activity.getString(R.string.biometric_msg_no_hardware)
+                    BiometricPrompt.ERROR_HW_UNAVAILABLE ->
+                        activity.getString(R.string.biometric_msg_hw_unavailable)
+                    BiometricPrompt.ERROR_LOCKOUT ->
+                        activity.getString(R.string.biometric_msg_lockout)
+                    BiometricPrompt.ERROR_LOCKOUT_PERMANENT ->
+                        activity.getString(R.string.biometric_msg_lockout_permanent)
+                    else -> errString.toString()
+                }
+                onError(errorCode, friendlyMessage)
             }
 
             override fun onAuthenticationFailed() {

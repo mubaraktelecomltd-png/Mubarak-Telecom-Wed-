@@ -65,6 +65,8 @@ fun BiometricLockScreen(
     errorMessage: String?,
     onUnlockClick: () -> Unit,
     onUsePasswordClick: () -> Unit,
+    showOpenSettingsButton: Boolean = false,
+    onOpenSettingsClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val view = LocalView.current
@@ -301,6 +303,26 @@ fun BiometricLockScreen(
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        )
+                    }
+                }
+
+                AnimatedVisibility(visible = showOpenSettingsButton) {
+                    TextButton(
+                        onClick = {
+                            view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            onOpenSettingsClick()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("btn_biometric_open_settings"),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.biometric_btn_open_settings),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color(0xFF0047AB),
+                            fontWeight = FontWeight.Bold,
                         )
                     }
                 }
