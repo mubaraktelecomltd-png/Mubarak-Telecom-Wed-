@@ -1749,6 +1749,8 @@ fun dispatchLiveHeaderSync(webView: WebView, jsBridge: MubkJsBridge) {
                     'sign up', 'verify', 'security verification', 'pin verify',
                     'flexiload', 'recharge', 'send money', 'transfer', 'history',
                     'profile', 'settings', 'add balance', 'add money', 'drive pack',
+                    'drive packs', 'drive offer', 'drive offers', 'drive',
+                    'ড্রাইভ অফার', 'ড্রাইভ প্যাক', 'ড্রাইভ',
                     'regular pack', 'pay bill', 'notifications', 'notice', 'talikhata',
                     'demo5.mubkbd.top', 'localhost', '404', '500', 'error', 'loading',
                     'telecom server pro', 'laravel'

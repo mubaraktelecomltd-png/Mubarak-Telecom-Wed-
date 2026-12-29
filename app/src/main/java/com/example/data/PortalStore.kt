@@ -44,6 +44,14 @@ class PortalStore(private val context: Context) {
             "laravel",
             "dashboard",
             "home",
+            "drive",
+            "drive offer",
+            "drive offers",
+            "drive pack",
+            "drive packs",
+            "ড্রাইভ অফার",
+            "ড্রাইভ প্যাক",
+            "ড্রাইভ",
         )
     }
 

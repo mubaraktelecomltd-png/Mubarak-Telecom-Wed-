@@ -1,0 +1,1514 @@
+@extends('admin.layouts.admin')
+
+@section('title', 'All Pending Requests')
+
+@push('styles')
+<link href="https://fonts.googleapis.com/css2?family=Hind+Siliguri:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+    /* Fully self-contained modern admin styling (zero Bootstrap / FontAwesome dependency) */
+    .pr-wrap, .pr-wrap *, .pr-wrap *::before, .pr-wrap *::after {
+        box-sizing: border-box;
+    }
+
+    .pr-wrap {
+        --pr-ink: #0f172a;
+        --pr-ink-soft: #334155;
+        --pr-muted: #64748b;
+        --pr-line: #e2e8f0;
+        --pr-line-soft: #f1f5f9;
+        --pr-surface: #ffffff;
+        --pr-canvas: #f8fafc;
+        --pr-brand: #059669;
+        --pr-brand-dark: #064e3b;
+        --pr-brand-soft: #ecfdf5;
+        --pr-primary: #2563eb;
+        --pr-primary-soft: #eff6ff;
+        --pr-danger: #dc2626;
+        --pr-danger-soft: #fef2f2;
+        --pr-warn: #d97706;
+        --pr-warn-soft: #fffbeb;
+        --pr-radius: 18px;
+        --pr-shadow: 0 4px 18px rgba(15, 23, 42, 0.05);
+        --pr-shadow-lg: 0 18px 42px rgba(15, 23, 42, 0.16);
+
+        font-family: 'Hind Siliguri', 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+        color: var(--pr-ink);
+        width: 100%;
+        max-width: 1380px;
+        margin: 0 auto;
+        padding: 4px 2px 32px;
+        line-height: 1.45;
+    }
+
+    .pr-mono {
+        font-family: 'Plus Jakarta Sans', 'Hind Siliguri', sans-serif;
+        font-variant-numeric: tabular-nums;
+    }
+
+    .pr-svg {
+        width: 17px;
+        height: 17px;
+        display: block;
+        flex-shrink: 0;
+    }
+
+    /* Flash Alerts */
+    .pr-flash {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        padding: 12px 15px;
+        border-radius: 14px;
+        font-size: 13.5px;
+        font-weight: 600;
+        margin-bottom: 14px;
+        box-shadow: var(--pr-shadow);
+    }
+    .pr-flash-success { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+    .pr-flash-error   { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+
+    /* Hero Banner */
+    .pr-hero {
+        position: relative;
+        overflow: hidden;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 16px;
+        padding: 22px 22px;
+        border-radius: 22px;
+        color: #ffffff;
+        background: linear-gradient(128deg, #0b1f3a 0%, #0f4c5c 52%, #047857 100%);
+        box-shadow: 0 14px 34px rgba(6, 78, 59, 0.22);
+        margin-bottom: 14px;
+    }
+    .pr-hero::after {
+        content: "";
+        position: absolute;
+        width: 240px;
+        height: 240px;
+        right: -70px;
+        top: -115px;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(255,255,255,0.16), rgba(255,255,255,0));
+        pointer-events: none;
+    }
+    .pr-hero-left, .pr-hero-right { position: relative; z-index: 1; }
+    .pr-hero-title-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        margin-bottom: 6px;
+    }
+    .pr-hero-title {
+        margin: 0;
+        font-size: 21px;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: #ffffff;
+    }
+    .pr-pill-warn {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        background: #fbbf24;
+        color: #451a03;
+    }
+    .pr-pill-light {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px 10px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 700;
+        background: rgba(255, 255, 255, 0.18);
+        color: #ffffff;
+        border: 1px solid rgba(255, 255, 255, 0.25);
+    }
+    .pr-hero-desc {
+        margin: 0;
+        max-width: 680px;
+        font-size: 13px;
+        color: rgba(255, 255, 255, 0.84);
+        line-height: 1.5;
+    }
+    .pr-hero-right {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    .pr-hero-total {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 10px 15px;
+        border-radius: 13px;
+        background: rgba(2, 6, 23, 0.34);
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        font-size: 13px;
+        color: rgba(255, 255, 255, 0.9);
+    }
+    .pr-hero-total strong {
+        color: #fde047;
+        font-size: 15.5px;
+        font-weight: 800;
+    }
+    .pr-refresh-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 10px 16px;
+        border-radius: 999px;
+        background: #ffffff;
+        color: #064e3b;
+        text-decoration: none;
+        font-size: 13px;
+        font-weight: 700;
+        border: none;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
+        transition: transform 0.14s ease, background 0.14s ease;
+    }
+    .pr-refresh-btn:hover { background: #ecfdf5; transform: translateY(-1px); color: #064e3b; }
+
+    /* Stat Cards Grid */
+    .pr-stats {
+        display: grid;
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+        gap: 11px;
+        margin-bottom: 14px;
+    }
+    .pr-stat-card {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        background: var(--pr-surface);
+        border: 1px solid var(--pr-line);
+        border-radius: 16px;
+        padding: 13px 14px;
+        text-decoration: none;
+        color: var(--pr-ink);
+        box-shadow: var(--pr-shadow);
+        transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .pr-stat-card:hover {
+        transform: translateY(-2px);
+        border-color: #93c5fd;
+        box-shadow: 0 10px 24px rgba(15, 23, 42, 0.08);
+        color: var(--pr-ink);
+    }
+    .pr-stat-card.is-active {
+        border-color: var(--pr-brand);
+        background: linear-gradient(180deg, #ffffff 0%, #f0fdf4 100%);
+    }
+    .pr-stat-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 6px;
+    }
+    .pr-stat-label {
+        font-size: 12px;
+        font-weight: 700;
+        color: var(--pr-muted);
+    }
+    .pr-stat-icon {
+        width: 34px;
+        height: 34px;
+        border-radius: 10px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        flex-shrink: 0;
+    }
+    .pr-ic-blue   { background: #eff6ff; color: #2563eb; }
+    .pr-ic-indigo { background: #eef2ff; color: #4f46e5; }
+    .pr-ic-green  { background: #ecfdf5; color: #059669; }
+    .pr-ic-cyan   { background: #ecfeff; color: #0891b2; }
+    .pr-ic-amber  { background: #fffbeb; color: #d97706; }
+    .pr-ic-rose   { background: #fef2f2; color: #dc2626; }
+    .pr-stat-val {
+        margin-top: 8px;
+        font-size: 24px;
+        line-height: 1.05;
+        font-weight: 800;
+    }
+
+    /* Generic Panel */
+    .pr-panel {
+        background: var(--pr-surface);
+        border: 1px solid var(--pr-line);
+        border-radius: var(--pr-radius);
+        box-shadow: var(--pr-shadow);
+        margin-bottom: 14px;
+    }
+
+    /* Tabs + Filters */
+    .pr-filter-panel { padding: 14px; }
+    .pr-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+        margin-bottom: 12px;
+    }
+    .pr-tab {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 12px;
+        border-radius: 999px;
+        border: 1px solid var(--pr-line);
+        background: #ffffff;
+        color: var(--pr-ink-soft);
+        text-decoration: none;
+        font-size: 12px;
+        font-weight: 700;
+        white-space: nowrap;
+        transition: all 0.14s ease;
+    }
+    .pr-tab:hover { border-color: #93c5fd; background: #eff6ff; color: #1d4ed8; }
+    .pr-tab.active {
+        background: #0f172a;
+        border-color: #0f172a;
+        color: #ffffff;
+    }
+    .pr-tab-count {
+        padding: 1px 7px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        background: #f1f5f9;
+        color: #334155;
+    }
+    .pr-tab.active .pr-tab-count {
+        background: rgba(255, 255, 255, 0.2);
+        color: #ffffff;
+    }
+
+    .pr-filter-form {
+        display: grid;
+        grid-template-columns: minmax(200px, 1fr) 170px auto;
+        gap: 9px;
+        align-items: center;
+    }
+    .pr-input-wrap {
+        position: relative;
+        width: 100%;
+    }
+    .pr-input-icon {
+        position: absolute;
+        left: 12px;
+        top: 50%;
+        transform: translateY(-50%);
+        color: #94a3b8;
+        pointer-events: none;
+    }
+    .pr-input, .pr-select {
+        width: 100%;
+        height: 42px;
+        border: 1.5px solid #cbd5e1;
+        border-radius: 11px;
+        padding: 0 12px;
+        font-family: inherit;
+        font-size: 13.5px;
+        font-weight: 500;
+        color: var(--pr-ink);
+        background: #f8fafc;
+        outline: none;
+        transition: border-color 0.14s ease, box-shadow 0.14s ease, background 0.14s ease;
+    }
+    .pr-input.has-icon { padding-left: 38px; }
+    .pr-input:focus, .pr-select:focus {
+        border-color: var(--pr-brand);
+        background: #ffffff;
+        box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.13);
+    }
+
+    /* Buttons */
+    .pr-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        min-height: 40px;
+        padding: 8px 16px;
+        border-radius: 11px;
+        border: 1px solid transparent;
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 700;
+        cursor: pointer;
+        text-decoration: none;
+        white-space: nowrap;
+        transition: transform 0.12s ease, opacity 0.14s ease, background 0.14s ease, box-shadow 0.14s ease;
+    }
+    .pr-btn:active { transform: scale(0.97); }
+    .pr-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+    .pr-btn-primary {
+        background: linear-gradient(135deg, #1d4ed8, #2563eb);
+        color: #ffffff;
+        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.22);
+    }
+    .pr-btn-primary:hover { background: #1e40af; color: #ffffff; }
+    .pr-btn-dark {
+        background: #0f172a;
+        color: #ffffff;
+    }
+    .pr-btn-dark:hover { background: #1e293b; color: #ffffff; }
+    .pr-btn-success {
+        background: linear-gradient(135deg, #059669, #10b981);
+        color: #ffffff;
+        box-shadow: 0 4px 12px rgba(5, 150, 105, 0.22);
+    }
+    .pr-btn-success:hover { background: #047857; color: #ffffff; }
+    .pr-btn-danger-soft {
+        background: #fef2f2;
+        color: #b91c1c;
+        border-color: #fecaca;
+    }
+    .pr-btn-danger-soft:hover { background: #fee2e2; color: #991b1b; }
+    .pr-btn-danger {
+        background: linear-gradient(135deg, #dc2626, #ef4444);
+        color: #ffffff;
+        box-shadow: 0 4px 12px rgba(220, 38, 38, 0.22);
+    }
+    .pr-btn-ghost {
+        background: #f1f5f9;
+        color: #334155;
+        border-color: #e2e8f0;
+    }
+    .pr-btn-ghost:hover { background: #e2e8f0; }
+
+    /* Bulk Action Panel */
+    .pr-bulk {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 10px;
+        padding: 13px 14px;
+    }
+    .pr-bulk-controls {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 9px;
+        flex: 1;
+    }
+    .pr-bulk-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 11px;
+        border-radius: 10px;
+        background: #eff6ff;
+        color: #1d4ed8;
+        font-size: 12.5px;
+        font-weight: 700;
+        border: 1px solid #bfdbfe;
+    }
+    .pr-check-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--pr-ink-soft);
+        cursor: pointer;
+        user-select: none;
+    }
+    .pr-checkbox {
+        width: 18px;
+        height: 18px;
+        accent-color: #059669;
+        cursor: pointer;
+        margin: 0;
+        flex-shrink: 0;
+    }
+    .pr-bulk-note {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #047857;
+    }
+
+    /* Request List Panel (Single DOM: Cards on Mobile, Table on Desktop) */
+    .pr-list-panel { overflow: hidden; }
+    .pr-list-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 10px;
+        padding: 14px 16px;
+        border-bottom: 1px solid var(--pr-line);
+    }
+    .pr-list-title { font-size: 15px; font-weight: 800; color: var(--pr-ink); }
+    .pr-list-sub { font-size: 12px; font-weight: 600; color: var(--pr-muted); }
+
+    /* Desktop Grid Table Header */
+    .pr-grid-header {
+        display: none;
+        grid-template-columns: 38px 135px 155px 155px minmax(170px, 1.3fr) 115px 96px 100px 176px;
+        gap: 10px;
+        align-items: center;
+        padding: 11px 16px;
+        background: #f8fafc;
+        border-bottom: 1px solid var(--pr-line);
+        font-size: 11px;
+        font-weight: 800;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        color: var(--pr-muted);
+    }
+
+    .pr-rows { display: flex; flex-direction: column; }
+
+    /* Mobile Card Style (default) */
+    .pr-row {
+        padding: 14px 14px;
+        border-bottom: 1px solid var(--pr-line);
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 10px;
+        background: #ffffff;
+        transition: background 0.14s ease;
+    }
+    .pr-row:last-child { border-bottom: none; }
+    .pr-row.is-selected { background: #f0fdf4; }
+
+    .pr-cell-id {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+    }
+    .pr-id-group {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        min-width: 0;
+    }
+    .pr-id-num { font-size: 14px; font-weight: 800; color: var(--pr-ink); }
+    .pr-ref {
+        font-size: 11.5px;
+        color: var(--pr-muted);
+        word-break: break-all;
+    }
+
+    .pr-cat-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        white-space: nowrap;
+    }
+    .pr-cat-drive        { background: #dcfce7; color: #166534; }
+    .pr-cat-regular      { background: #e0f2fe; color: #075985; }
+    .pr-cat-recharge     { background: #dbeafe; color: #1e40af; }
+    .pr-cat-add_money    { background: #fef3c7; color: #92400e; }
+    .pr-cat-registration { background: #fee2e2; color: #991b1b; }
+    .pr-cat-mfs          { background: #e2e8f0; color: #0f172a; }
+    .pr-cat-default      { background: #f1f5f9; color: #334155; }
+
+    .pr-service-line {
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--pr-ink-soft);
+        margin-top: 4px;
+    }
+    .pr-service-type {
+        font-weight: 500;
+        color: var(--pr-muted);
+    }
+
+    .pr-info-grid-mob {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        gap: 10px;
+        align-items: start;
+        background: #f8fafc;
+        border: 1px solid #eef2f7;
+        border-radius: 13px;
+        padding: 10px 12px;
+    }
+    .pr-target-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+        font-size: 14.5px;
+        font-weight: 800;
+        color: var(--pr-ink);
+    }
+    .pr-sub-target {
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--pr-ink-soft);
+        margin-top: 2px;
+    }
+    .pr-user-line {
+        font-size: 12.5px;
+        color: var(--pr-muted);
+        margin-top: 2px;
+    }
+    .pr-user-name { font-weight: 700; color: var(--pr-ink-soft); }
+
+    .pr-amount-box { text-align: right; }
+    .pr-amount-main {
+        font-size: 15.5px;
+        font-weight: 800;
+        color: #1d4ed8;
+        white-space: nowrap;
+    }
+    .pr-amount-extra {
+        font-size: 11.5px;
+        font-weight: 700;
+        color: #059669;
+        white-space: nowrap;
+    }
+
+    .pr-copy-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 26px;
+        height: 26px;
+        border-radius: 7px;
+        border: 1px solid #cbd5e1;
+        background: #ffffff;
+        color: #475569;
+        cursor: pointer;
+        padding: 0;
+        flex-shrink: 0;
+        transition: background 0.14s ease, color 0.14s ease;
+    }
+    .pr-copy-btn:hover { background: #eff6ff; color: #1d4ed8; border-color: #93c5fd; }
+
+    .pr-status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: capitalize;
+        background: #fffbeb;
+        color: #92400e;
+        border: 1px solid #fde68a;
+        white-space: nowrap;
+    }
+    .pr-status-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: #d97706;
+    }
+    .pr-time { font-size: 12px; color: var(--pr-muted); font-weight: 600; white-space: nowrap; }
+
+    .pr-meta-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+    }
+    .pr-actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+    }
+    .pr-actions .pr-btn {
+        min-height: 40px;
+        font-size: 13px;
+        padding: 8px 12px;
+    }
+
+    /* Desktop table layout via same DOM */
+    @media (min-width: 1024px) {
+        .pr-grid-header { display: grid; }
+        .pr-row {
+            grid-template-columns: 38px 135px 155px 155px minmax(170px, 1.3fr) 115px 96px 100px 176px;
+            align-items: center;
+            padding: 13px 16px;
+            gap: 10px;
+        }
+        .pr-row:hover { background: #f8fafc; }
+        .pr-row.is-selected:hover { background: #ecfdf5; }
+        .pr-mob-only { display: none !important; }
+        .pr-desk-contents { display: contents; }
+        .pr-info-grid-mob { display: contents; background: none; border: none; padding: 0; }
+        .pr-meta-row { display: contents; }
+        .pr-amount-box { text-align: left; }
+        .pr-cell-id { display: contents; }
+        .pr-id-group { display: contents; }
+        .pr-actions { display: flex; justify-content: flex-end; gap: 6px; }
+        .pr-actions .pr-btn { min-height: 36px; padding: 6px 12px; font-size: 12.5px; }
+    }
+
+    @media (max-width: 1023.98px) {
+        .pr-desk-only { display: none !important; }
+        .pr-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+        .pr-tabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
+        .pr-tabs::-webkit-scrollbar { display: none; }
+        .pr-filter-form { grid-template-columns: 1fr 1fr; }
+        .pr-filter-form .pr-input-wrap { grid-column: 1 / -1; }
+        .pr-filter-form .pr-btn { width: 100%; }
+        .pr-bulk { align-items: stretch; }
+        .pr-bulk-controls { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+        .pr-bulk-select, .pr-bulk-reason, .pr-bulk-apply { grid-column: 1 / -1; width: 100%; }
+    }
+
+    @media (max-width: 520px) {
+        .pr-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .pr-hero { padding: 18px 16px; border-radius: 18px; }
+        .pr-hero-title { font-size: 18px; }
+    }
+
+    /* Empty State */
+    .pr-empty {
+        padding: 48px 16px;
+        text-align: center;
+        color: var(--pr-muted);
+    }
+    .pr-empty-ic {
+        width: 58px;
+        height: 58px;
+        margin: 0 auto 12px;
+        border-radius: 18px;
+        background: #f1f5f9;
+        color: #64748b;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    /* Payment Numbers */
+    .pr-pn-panel { padding: 16px; }
+    .pr-pn-title {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 14.5px;
+        font-weight: 800;
+        margin-bottom: 12px;
+    }
+    .pr-pn-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+        gap: 10px;
+    }
+    .pr-pn-card {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 13px;
+        border: 1px solid var(--pr-line);
+        border-radius: 14px;
+        background: #f8fafc;
+    }
+    .pr-pn-bal { font-size: 15px; font-weight: 800; color: #047857; white-space: nowrap; }
+
+    /* Real Popup Modals (Hidden until .show) */
+    .pr-backdrop {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 2050;
+        background: rgba(15, 23, 42, 0.56);
+        backdrop-filter: blur(4px);
+        -webkit-backdrop-filter: blur(4px);
+    }
+    .pr-backdrop.show { display: block; }
+
+    .pr-modal {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 2055;
+        padding: 16px;
+        overflow-y: auto;
+        align-items: center;
+        justify-content: center;
+    }
+    .pr-modal.show { display: flex; }
+
+    .pr-modal-card {
+        width: 100%;
+        max-width: 470px;
+        background: #ffffff;
+        border-radius: 22px;
+        overflow: hidden;
+        box-shadow: var(--pr-shadow-lg);
+        animation: prPopIn 0.16s ease-out;
+    }
+    @keyframes prPopIn {
+        from { opacity: 0; transform: translateY(10px) scale(0.97); }
+        to   { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .pr-modal-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 16px 20px;
+        border-bottom: 1px solid var(--pr-line);
+    }
+    .pr-modal-title {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        margin: 0;
+        font-size: 16.5px;
+        font-weight: 800;
+    }
+    .pr-modal-title.is-approve { color: #065f46; }
+    .pr-modal-title.is-reject  { color: #991b1b; }
+    .pr-modal-close {
+        width: 36px;
+        height: 36px;
+        border-radius: 10px;
+        border: 1px solid var(--pr-line);
+        background: #f8fafc;
+        color: #475569;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+    .pr-modal-body { padding: 18px 20px; }
+    .pr-summary-box {
+        padding: 12px 13px;
+        border-radius: 13px;
+        background: #f8fafc;
+        border: 1px solid var(--pr-line);
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--pr-ink-soft);
+        margin-bottom: 14px;
+        line-height: 1.5;
+    }
+    .pr-push-hint {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        padding: 9px 11px;
+        border-radius: 11px;
+        background: #eff6ff;
+        border: 1px solid #bfdbfe;
+        color: #1e40af;
+        font-size: 12px;
+        font-weight: 600;
+        margin-top: 12px;
+    }
+    .pr-field { margin-bottom: 12px; }
+    .pr-label {
+        display: block;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: var(--pr-ink-soft);
+        margin-bottom: 5px;
+    }
+    .pr-reason-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-top: 8px;
+    }
+    .pr-chip {
+        border: 1px solid #cbd5e1;
+        background: #f8fafc;
+        color: #334155;
+        font-size: 11.5px;
+        font-weight: 600;
+        border-radius: 999px;
+        padding: 4px 10px;
+        cursor: pointer;
+    }
+    .pr-chip:hover { background: #fee2e2; border-color: #fca5a5; color: #991b1b; }
+    .pr-modal-foot {
+        display: flex;
+        justify-content: flex-end;
+        gap: 9px;
+        padding: 14px 20px;
+        background: #f8fafc;
+        border-top: 1px solid var(--pr-line);
+    }
+
+    /* Copy Toast */
+    .pr-toast {
+        position: fixed;
+        left: 50%;
+        bottom: 24px;
+        transform: translateX(-50%) translateY(20px);
+        background: #0f172a;
+        color: #ffffff;
+        padding: 10px 18px;
+        border-radius: 999px;
+        font-size: 13px;
+        font-weight: 700;
+        box-shadow: 0 10px 26px rgba(15, 23, 42, 0.28);
+        opacity: 0;
+        pointer-events: none;
+        z-index: 2100;
+        transition: opacity 0.18s ease, transform 0.18s ease;
+    }
+    .pr-toast.show {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+    }
+
+    body.pr-modal-open { overflow: hidden; }
+</style>
+@endpush
+
+@section('content')
+@php
+    $category = strtolower((string) ($category ?? request('category', 'all')));
+    $statusFilter = strtolower((string) ($statusFilter ?? request('status', 'pending')));
+    $search = (string) ($search ?? request('search', ''));
+    $items = collect($items ?? []);
+    $counts = is_array($counts ?? null) ? $counts : [];
+    $personalNumbers = collect($personalNumbers ?? []);
+
+    $menuMap = [
+        'all' => 'All Pending',
+        'drive' => 'Drive Offer',
+        'recharge' => 'Flexiload',
+        'regular' => 'Regular Pack',
+        'internet' => 'Internet',
+        'voice' => 'Voice / Min',
+        'sms' => 'SMS',
+        'bill' => 'Pay Bill',
+        'mfs' => 'Mobile Banking',
+        'add_money' => 'Add Money',
+        'registration' => 'Registration',
+    ];
+
+    $routeMap = [
+        'all' => 'admin.pending.all',
+        'drive' => 'admin.pending.drive',
+        'recharge' => 'admin.pending.flexiload',
+        'internet' => 'admin.pending.internet',
+        'voice' => 'admin.pending.voice',
+        'sms' => 'admin.pending.sms',
+        'bill' => 'admin.pending.paybill',
+        'registration' => 'admin.pending.registrations',
+        'regular' => 'admin.pending.regular',
+        'mfs' => 'admin.pending.mfs',
+        'add_money' => 'admin.pending.add-money',
+    ];
+
+    $pageHeading = ($menuMap[$category] ?? 'All Pending') . ' Requests';
+    $totalAmount = (float) ($totalPendingAmount ?? $items->sum(fn ($r) => (float) ($r['total_amount'] ?? $r['amount'] ?? 0)));
+
+    $resolveUrl = function (string $routeName, array $params = []) {
+        return \Illuminate\Support\Facades\Route::has($routeName)
+            ? route($routeName, $params)
+            : url('/admin/pending-requests' . (!empty($params) ? '?' . http_build_query($params) : ''));
+    };
+
+    $statCards = [
+        ['key' => 'all', 'label' => 'Total Pending', 'value' => (int) ($counts['all'] ?? $items->count()), 'cls' => 'pr-ic-blue', 'valColor' => '#1d4ed8', 'icon' => 'layers'],
+        ['key' => 'recharge', 'label' => 'Flexiload', 'value' => (int) ($counts['recharge'] ?? 0), 'cls' => 'pr-ic-indigo', 'valColor' => '#0f172a', 'icon' => 'phone'],
+        ['key' => 'drive', 'label' => 'Drive Offer', 'value' => (int) ($counts['drive'] ?? 0), 'cls' => 'pr-ic-green', 'valColor' => '#059669', 'icon' => 'bolt'],
+        ['key' => 'regular', 'label' => 'Regular Pack', 'value' => (int) ($counts['regular'] ?? 0), 'cls' => 'pr-ic-cyan', 'valColor' => '#0891b2', 'icon' => 'box'],
+        ['key' => 'add_money', 'label' => 'Add Money', 'value' => (int) ($counts['add_money'] ?? 0), 'cls' => 'pr-ic-amber', 'valColor' => '#d97706', 'icon' => 'wallet'],
+        ['key' => 'registration', 'label' => 'Registration', 'value' => (int) ($counts['registration'] ?? 0), 'cls' => 'pr-ic-rose', 'valColor' => '#dc2626', 'icon' => 'user'],
+    ];
+@endphp
+
+<div class="pr-wrap" id="pendingRequestsRoot">
+    @if(session('success'))
+        <div class="pr-flash pr-flash-success" role="status">
+            <svg class="pr-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+            <div>{{ session('success') }}</div>
+        </div>
+    @endif
+    @if(session('error'))
+        <div class="pr-flash pr-flash-error" role="alert">
+            <svg class="pr-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+            <div>{{ session('error') }}</div>
+        </div>
+    @endif
+    @if($errors->any())
+        <div class="pr-flash pr-flash-error" role="alert">
+            <svg class="pr-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <div>{{ $errors->first() }}</div>
+        </div>
+    @endif
+
+    {{-- Executive Hero --}}
+    <section class="pr-hero">
+        <div class="pr-hero-left">
+            <div class="pr-hero-title-row">
+                <h1 class="pr-hero-title">{{ $pageHeading }}</h1>
+                <span class="pr-pill-warn">Pending Only</span>
+                <span class="pr-pill-light pr-mono">{{ $items->count() }} টি</span>
+            </div>
+            <p class="pr-hero-desc">
+                রিচার্জ, ড্রাইভ ও রেগুলার অফার, মোবাইল ব্যাংকিং, অ্যাড মানি ও রেজিস্ট্রেশন এক জায়গায় পরিচালনা করুন। Approve / Reject করলে সরাসরি শুধু সংশ্লিষ্ট ইউজারের মোবাইলে লাইভ পুশ নোটিফিকেশন যাবে।
+            </p>
+        </div>
+        <div class="pr-hero-right">
+            <div class="pr-hero-total">
+                <span>মোট অ্যামাউন্ট</span>
+                <strong class="pr-mono">৳{{ number_format($totalAmount, 2) }}</strong>
+            </div>
+            <a href="{{ url()->full() }}" class="pr-refresh-btn">
+                <svg class="pr-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M3 21v-5h5"/></svg>
+                <span>Refresh</span>
+            </a>
+        </div>
+    </section>
+
+    {{-- Interactive KPI Stat Grid --}}
+    <section class="pr-stats" aria-label="Pending summary">
+        @foreach($statCards as $sc)
+            @php
+                $scUrl = $resolveUrl($routeMap[$sc['key']] ?? 'admin.pending.all', $sc['key'] === 'all' ? [] : ['category' => $sc['key']]);
+            @endphp
+            <a href="{{ $scUrl }}" class="pr-stat-card {{ $category === $sc['key'] ? 'is-active' : '' }}">
+                <div class="pr-stat-top">
+                    <span class="pr-stat-label">{{ $sc['label'] }}</span>
+                    <span class="pr-stat-icon {{ $sc['cls'] }}">
+                        @switch($sc['icon'])
+                            @case('layers')
+                                <svg class="pr-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+                                @break
+                            @case('phone')
+                                <svg class="pr-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><rect x="6" y="2" width="12" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>
+                                @break
+                            @case('bolt')
+                                <svg class="pr-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                                @break
+                            @case('box')
+                                <svg class="pr-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+                                @break
+                            @case('wallet')
+                                <svg class="pr-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>
+                                @break
+                            @default
+                                <svg class="pr-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
+                        @endswitch
+                    </span>
+                </div>
+                <div class="pr-stat-val pr-mono" style="color: {{ $sc['valColor'] }}">{{ $sc['value'] }}</div>
+            </a>
+        @endforeach
+    </section>
+
+    {{-- Category Tabs & Search/Filter --}}
+    <section class="pr-panel pr-filter-panel">
+        <nav class="pr-tabs" aria-label="Request categories">
+            @foreach($menuMap as $key => $label)
+                @php
+                    $targetUrl = $resolveUrl($routeMap[$key] ?? 'admin.pending.all', $key === 'all' ? [] : ['category' => $key]);
+                    $cnt = $counts[$key] ?? null;
+                @endphp
+                <a href="{{ $targetUrl }}" class="pr-tab {{ $category === $key ? 'active' : '' }}">
+                    <span>{{ $label }}</span>
+                    @if(!is_null($cnt))
+                        <span class="pr-tab-count pr-mono">{{ $cnt }}</span>
+                    @endif
+                </a>
+            @endforeach
+        </nav>
+
+        <form method="GET" action="{{ $resolveUrl('admin.pending.all') }}" class="pr-filter-form">
+            <input type="hidden" name="category" value="{{ $category }}">
+            <div class="pr-input-wrap">
+                <span class="pr-input-icon">
+                    <svg class="pr-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                </span>
+                <input type="search" name="search" value="{{ $search }}" class="pr-input has-icon" placeholder="নম্বর, TrxID বা ইউজার খুঁজুন...">
+            </div>
+            <select name="status" class="pr-select" aria-label="Status Filter">
+                <option value="pending" {{ $statusFilter === 'pending' ? 'selected' : '' }}>Pending</option>
+                <option value="processing" {{ $statusFilter === 'processing' ? 'selected' : '' }}>Processing</option>
+                <option value="pending_approval" {{ $statusFilter === 'pending_approval' ? 'selected' : '' }}>Approval</option>
+                <option value="all_pending" {{ $statusFilter === 'all_pending' ? 'selected' : '' }}>All Active</option>
+            </select>
+            <button type="submit" class="pr-btn pr-btn-primary">
+                <svg class="pr-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+                <span>Filter</span>
+            </button>
+        </form>
+    </section>
+
+    {{-- Bulk Action & Request List --}}
+    <form method="POST" action="{{ $resolveUrl('admin.pending.bulk-action') }}" id="prBulkForm">
+        @csrf
+        <section class="pr-panel pr-bulk">
+            <div class="pr-bulk-controls">
+                <span class="pr-bulk-badge pr-mono">
+                    Selected: <span id="prSelectedCount">0</span>
+                </span>
+                <select name="action" id="prBulkActionSelect" class="pr-select pr-bulk-select" style="width:205px" required>
+                    <option value="">Bulk Action নির্বাচন</option>
+                    <option value="approve">Approve Selected</option>
+                    <option value="reject">Reject &amp; Refund</option>
+                    <option value="delete">Delete Selected</option>
+                </select>
+                <input type="text" name="reason" class="pr-input pr-bulk-reason" style="width:225px" placeholder="Reject করার কারণ (ঐচ্ছিক)">
+                <label class="pr-check-label">
+                    <input class="pr-checkbox" type="checkbox" name="refund" value="1" id="prBulkRefund" checked>
+                    <span>Auto-Refund</span>
+                </label>
+                <button type="submit" class="pr-btn pr-btn-dark pr-bulk-apply" id="prBulkSubmitBtn">
+                    Apply Action
+                </button>
+            </div>
+            <div class="pr-bulk-note">
+                <svg class="pr-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+                <span>Live FCM Push Only (No DB log)</span>
+            </div>
+        </section>
+
+        <section class="pr-panel pr-list-panel">
+            <div class="pr-list-head">
+                <div>
+                    <div class="pr-list-title">Request List</div>
+                    <div class="pr-list-sub">মোট {{ $items->count() }} টি রিকোয়েস্ট</div>
+                </div>
+                <label class="pr-check-label pr-mob-only">
+                    <input type="checkbox" class="pr-checkbox" id="prSelectAllMob">
+                    <span>Select All</span>
+                </label>
+            </div>
+
+            <div class="pr-grid-header">
+                <div><input type="checkbox" class="pr-checkbox" id="prSelectAllDesk" aria-label="Select all requests"></div>
+                <div>ID / Ref</div>
+                <div>Category &amp; Service</div>
+                <div>User</div>
+                <div>Number / Target</div>
+                <div>Amount</div>
+                <div>Status</div>
+                <div>Time</div>
+                <div style="text-align:right">Action</div>
+            </div>
+
+            <div class="pr-rows">
+                @forelse($items as $row)
+                    @php
+                        $cat = (string) ($row['category'] ?? 'recharge');
+                        $catClass = match ($cat) {
+                            'drive' => 'pr-cat-drive',
+                            'regular' => 'pr-cat-regular',
+                            'recharge' => 'pr-cat-recharge',
+                            'add_money' => 'pr-cat-add_money',
+                            'registration' => 'pr-cat-registration',
+                            'mfs' => 'pr-cat-mfs',
+                            default => 'pr-cat-default',
+                        };
+                        $timeText = !empty($row['created_at']) ? \Carbon\Carbon::parse($row['created_at'])->diffForHumans() : '-';
+                    @endphp
+                    <div class="pr-row" data-row-card>
+                        {{-- Checkbox + ID + Ref (+ Mobile category badge) --}}
+                        <div class="pr-cell-id">
+                            <div class="pr-id-group">
+                                <input type="checkbox" class="pr-checkbox pr-row-cb" name="selected[]" value="{{ $row['key'] }}" aria-label="Select request #{{ $row['id'] }}">
+                                <div>
+                                    <div class="pr-id-num pr-mono">#{{ $row['id'] }}</div>
+                                    <div class="pr-ref pr-mono">{{ $row['ref_code'] }}</div>
+                                </div>
+                            </div>
+                            <span class="pr-cat-badge {{ $catClass }} pr-mob-only">{{ $row['category_label'] }}</span>
+                        </div>
+
+                        {{-- Category & Service --}}
+                        <div>
+                            <span class="pr-cat-badge {{ $catClass }} pr-desk-only">{{ $row['category_label'] }}</span>
+                            <div class="pr-service-line">
+                                {{ $row['service_label'] }}
+                                <span class="pr-service-type">({{ $row['type_label'] }})</span>
+                            </div>
+                        </div>
+
+                        {{-- Mobile Grouped Info Box / Desktop Direct Cells --}}
+                        <div class="pr-info-grid-mob">
+                            <div class="pr-desk-only">
+                                <div class="pr-user-name">{{ $row['user_name'] }}</div>
+                                <div class="pr-user-line pr-mono">{{ $row['user_phone'] }}</div>
+                            </div>
+
+                            <div>
+                                <div class="pr-target-row pr-mono">
+                                    <span>{{ $row['target'] }}</span>
+                                    @if(!empty($row['target']) && $row['target'] !== '-')
+                                        <button type="button" class="pr-copy-btn" data-copy="{{ e($row['target']) }}" aria-label="Copy number" title="Copy">
+                                            <svg class="pr-svg" style="width:13px;height:13px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                                        </button>
+                                    @endif
+                                </div>
+                                @if(!empty($row['sub_target']))
+                                    <div class="pr-sub-target">{{ $row['sub_target'] }}</div>
+                                @endif
+                                <div class="pr-user-line pr-mob-only">
+                                    <span class="pr-user-name">{{ $row['user_name'] }}</span>
+                                    @if(!empty($row['user_phone']))
+                                        • <span class="pr-mono">{{ $row['user_phone'] }}</span>
+                                    @endif
+                                </div>
+                            </div>
+
+                            <div class="pr-amount-box pr-mono">
+                                <div class="pr-amount-main">৳{{ number_format((float) ($row['amount'] ?? 0), 2) }}</div>
+                                @if((float) ($row['extra_amount'] ?? 0) > 0)
+                                    <div class="pr-amount-extra">+৳{{ number_format((float) $row['extra_amount'], 2) }}</div>
+                                @endif
+                            </div>
+                        </div>
+
+                        {{-- Status & Time --}}
+                        <div class="pr-meta-row">
+                            <div>
+                                <span class="pr-status-pill">
+                                    <span class="pr-status-dot"></span>
+                                    <span>{{ $row['status'] }}</span>
+                                </span>
+                            </div>
+                            <div class="pr-time">{{ $timeText }}</div>
+                        </div>
+
+                        {{-- Actions --}}
+                        <div class="pr-actions">
+                            <button type="button" class="pr-btn pr-btn-success" data-open-approve='@json($row)'>
+                                Approve
+                            </button>
+                            <button type="button" class="pr-btn pr-btn-danger-soft" data-open-reject='@json($row)'>
+                                Reject
+                            </button>
+                        </div>
+                    </div>
+                @empty
+                    <div class="pr-empty">
+                        <div class="pr-empty-ic">
+                            <svg class="pr-svg" style="width:26px;height:26px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M4 20h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.93a2 2 0 0 1-1.66-.9l-.82-1.2A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13c0 1.1.9 2 2 2Z"/></svg>
+                        </div>
+                        <div style="font-size:15px;font-weight:800;color:#334155">কোনো পেন্ডিং রিকোয়েস্ট পাওয়া যায়নি</div>
+                        <div style="font-size:13px;margin-top:4px">অন্য ক্যাটাগরি বা Filter দিয়ে আবার চেষ্টা করুন।</div>
+                    </div>
+                @endforelse
+            </div>
+        </section>
+    </form>
+
+    {{-- Active Personal Payment Numbers --}}
+    @if($personalNumbers->isNotEmpty())
+        <section class="pr-panel pr-pn-panel">
+            <div class="pr-pn-title">
+                <svg class="pr-svg" style="color:#2563eb" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><line x1="3" y1="22" x2="21" y2="22"/><line x1="6" y1="18" x2="6" y2="11"/><line x1="10" y1="18" x2="10" y2="11"/><line x1="14" y1="18" x2="14" y2="11"/><line x1="18" y1="18" x2="18" y2="11"/><polygon points="12 2 20 7 4 7"/></svg>
+                <span>Active Personal Payment Numbers</span>
+            </div>
+            <div class="pr-pn-grid">
+                @foreach($personalNumbers as $pn)
+                    <div class="pr-pn-card">
+                        <div style="min-width:0">
+                            <div style="font-size:13px;font-weight:800">{{ strtoupper((string) ($pn->provider ?? '')) }}</div>
+                            <div style="display:flex;align-items:center;gap:6px;margin-top:2px">
+                                <span class="pr-mono" style="font-size:12.5px;color:#64748b">{{ $pn->number ?? '' }}</span>
+                                @if(!empty($pn->number))
+                                    <button type="button" class="pr-copy-btn" data-copy="{{ e($pn->number) }}" aria-label="Copy payment number">
+                                        <svg class="pr-svg" style="width:12px;height:12px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                                    </button>
+                                @endif
+                            </div>
+                        </div>
+                        <div class="pr-pn-bal pr-mono">৳{{ number_format((float) ($pn->balance ?? 0), 0) }}</div>
+                    </div>
+                @endforeach
+            </div>
+        </section>
+    @endif
+
+    {{-- Popup Backdrop & Modals --}}
+    <div class="pr-backdrop" id="prBackdrop"></div>
+
+    <div class="pr-modal" id="prApproveModal" role="dialog" aria-modal="true" aria-hidden="true">
+        <form method="POST" action="{{ $resolveUrl('admin.pending.approve') }}" class="pr-modal-card" id="prApproveForm">
+            @csrf
+            <input type="hidden" name="category" id="prAppCategory">
+            <input type="hidden" name="id" id="prAppId">
+            <div class="pr-modal-head">
+                <h2 class="pr-modal-title is-approve">
+                    <svg class="pr-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+                    <span>Approve Request</span>
+                </h2>
+                <button type="button" class="pr-modal-close" data-pr-close aria-label="Close">
+                    <svg class="pr-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <div class="pr-modal-body">
+                <div class="pr-summary-box" id="prAppSummary"></div>
+                <div class="pr-field">
+                    <label class="pr-label" for="prAppRef">TrxID / Provider Reference (Optional)</label>
+                    <input type="text" name="reference" id="prAppRef" class="pr-input" placeholder="e.g. TXN123456">
+                </div>
+                <div class="pr-field" style="margin-bottom:0">
+                    <label class="pr-label" for="prAppNote">Admin Note (Optional)</label>
+                    <input type="text" name="note" id="prAppNote" class="pr-input" placeholder="Optional note">
+                </div>
+                <div class="pr-push-hint">
+                    <svg class="pr-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+                    <span>শুধুমাত্র এই অর্ডারের ইউজার সরাসরি লাইভ পুশ নোটিফিকেশন পাবেন।</span>
+                </div>
+            </div>
+            <div class="pr-modal-foot">
+                <button type="button" class="pr-btn pr-btn-ghost" data-pr-close>Close</button>
+                <button type="submit" class="pr-btn pr-btn-success" id="prAppSubmitBtn">Confirm Approve &amp; Push</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="pr-modal" id="prRejectModal" role="dialog" aria-modal="true" aria-hidden="true">
+        <form method="POST" action="{{ $resolveUrl('admin.pending.reject') }}" class="pr-modal-card" id="prRejectForm">
+            @csrf
+            <input type="hidden" name="category" id="prRejCategory">
+            <input type="hidden" name="id" id="prRejId">
+            <div class="pr-modal-head">
+                <h2 class="pr-modal-title is-reject">
+                    <svg class="pr-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                    <span>Reject &amp; Refund Request</span>
+                </h2>
+                <button type="button" class="pr-modal-close" data-pr-close aria-label="Close">
+                    <svg class="pr-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+            </div>
+            <div class="pr-modal-body">
+                <div class="pr-summary-box" id="prRejSummary"></div>
+                <div class="pr-field">
+                    <label class="pr-label" for="prRejReason">বাতিল করার কারণ</label>
+                    <input type="text" name="reason" id="prRejReason" class="pr-input" value="Rejected by admin" required>
+                    <div class="pr-reason-chips">
+                        <button type="button" class="pr-chip" data-reason="Number not eligible">Not Eligible</button>
+                        <button type="button" class="pr-chip" data-reason="Emergency loan pending">Loan Due</button>
+                        <button type="button" class="pr-chip" data-reason="Invalid number">Invalid Number</button>
+                        <button type="button" class="pr-chip" data-reason="Server busy, try again">Server Busy</button>
+                    </div>
+                </div>
+                <label class="pr-check-label" style="margin-top:8px">
+                    <input class="pr-checkbox" type="checkbox" name="refund" value="1" id="prRejRefund" checked>
+                    <span>Auto-refund balance to user wallet</span>
+                </label>
+                <div class="pr-push-hint">
+                    <svg class="pr-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+                    <span>বাতিল ও রিফান্ডের পুশ নোটিফিকেশন শুধু এই ইউজারের মোবাইলেই যাবে।</span>
+                </div>
+            </div>
+            <div class="pr-modal-foot">
+                <button type="button" class="pr-btn pr-btn-ghost" data-pr-close>Close</button>
+                <button type="submit" class="pr-btn pr-btn-danger" id="prRejSubmitBtn">Confirm Reject</button>
+            </div>
+        </form>
+    </div>
+
+    <div class="pr-toast" id="prToast" role="status" aria-live="polite"></div>
+</div>
+@endsection
+
+@push('scripts')
+<script>
+(function () {
+    const root = document.getElementById('pendingRequestsRoot');
+    if (!root) return;
+
+    const toastEl = document.getElementById('prToast');
+    let toastTimer = null;
+    function showToast(text) {
+        if (!toastEl) return;
+        toastEl.textContent = text;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 1800);
+    }
+
+    // Selection & Bulk Actions
+    const checkboxes = Array.from(root.querySelectorAll('.pr-row-cb'));
+    const selectAllDesk = document.getElementById('prSelectAllDesk');
+    const selectAllMob = document.getElementById('prSelectAllMob');
+    const selectedCountEl = document.getElementById('prSelectedCount');
+
+    function syncSelection() {
+        let count = 0;
+        checkboxes.forEach(function (cb) {
+            const card = cb.closest('[data-row-card]');
+            if (card) card.classList.toggle('is-selected', cb.checked);
+            if (cb.checked) count++;
+        });
+        if (selectedCountEl) selectedCountEl.textContent = String(count);
+        const allChecked = checkboxes.length > 0 && count === checkboxes.length;
+        if (selectAllDesk) selectAllDesk.checked = allChecked;
+        if (selectAllMob) selectAllMob.checked = allChecked;
+    }
+
+    function toggleAll(checked) {
+        checkboxes.forEach(function (cb) { cb.checked = checked; });
+        syncSelection();
+    }
+    if (selectAllDesk) selectAllDesk.addEventListener('change', function () { toggleAll(this.checked); });
+    if (selectAllMob) selectAllMob.addEventListener('change', function () { toggleAll(this.checked); });
+    checkboxes.forEach(function (cb) { cb.addEventListener('change', syncSelection); });
+
+    const bulkForm = document.getElementById('prBulkForm');
+    if (bulkForm) {
+        bulkForm.addEventListener('submit', function (e) {
+            const count = checkboxes.filter(function (cb) { return cb.checked; }).length;
+            const action = document.getElementById('prBulkActionSelect')?.value || '';
+            if (!count) {
+                e.preventDefault();
+                showToast('অন্তত ১টি রিকোয়েস্ট সিলেক্ট করুন');
+                return;
+            }
+            if (!action) {
+                e.preventDefault();
+                showToast('Bulk Action নির্বাচন করুন');
+                return;
+            }
+            if (!confirm(count + 'টি রিকোয়েস্টে "' + action.toUpperCase() + '" প্রয়োগ করবেন?')) {
+                e.preventDefault();
+                return;
+            }
+            const btn = document.getElementById('prBulkSubmitBtn');
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = 'Processing...';
+            }
+        });
+    }
+
+    // One-tap Copy
+    function fallbackCopy(val) {
+        const ta = document.createElement('textarea');
+        ta.value = val;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); showToast('Copied: ' + val); } catch (err) {}
+        ta.remove();
+    }
+    root.querySelectorAll('[data-copy]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            const val = btn.getAttribute('data-copy') || '';
+            if (!val) return;
+            if (navigator.clipboard && window.isSecureContext) {
+                navigator.clipboard.writeText(val)
+                    .then(function () { showToast('Copied: ' + val); })
+                    .catch(function () { fallbackCopy(val); });
+            } else {
+                fallbackCopy(val);
+            }
+        });
+    });
+
+    // Modals (Zero Bootstrap dependency)
+    const backdrop = document.getElementById('prBackdrop');
+    let activeModal = null;
+
+    function openModal(id) {
+        closeModal();
+        const modal = document.getElementById(id);
+        if (!modal) return;
+        activeModal = modal;
+        modal.classList.add('show');
+        modal.setAttribute('aria-hidden', 'false');
+        backdrop?.classList.add('show');
+        document.body.classList.add('pr-modal-open');
+    }
+
+    function closeModal() {
+        if (activeModal) {
+            activeModal.classList.remove('show');
+            activeModal.setAttribute('aria-hidden', 'true');
+            activeModal = null;
+        }
+        backdrop?.classList.remove('show');
+        document.body.classList.remove('pr-modal-open');
+    }
+
+    function formatSummary(row) {
+        const parts = [];
+        parts.push((row.category_label || 'Request') + ' #' + (row.id || ''));
+        if (row.user_name) parts.push('ইউজার: ' + row.user_name);
+        if (row.target) parts.push('নম্বর: ' + row.target);
+        if (row.sub_target) parts.push(row.sub_target);
+        const amt = parseFloat(row.amount || 0).toFixed(2);
+        parts.push('মূল্য: ৳' + amt);
+        return parts.join('  •  ');
+    }
+
+    root.querySelectorAll('[data-open-approve]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            let row = {};
+            try { row = JSON.parse(btn.getAttribute('data-open-approve') || '{}'); } catch (e) {}
+            document.getElementById('prAppCategory').value = row.category || '';
+            document.getElementById('prAppId').value = row.id || '';
+            document.getElementById('prAppRef').value = '';
+            document.getElementById('prAppNote').value = '';
+            document.getElementById('prAppSummary').textContent = formatSummary(row);
+            const submitBtn = document.getElementById('prAppSubmitBtn');
+            if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Confirm Approve & Push'; }
+            openModal('prApproveModal');
+        });
+    });
+
+    root.querySelectorAll('[data-open-reject]').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            let row = {};
+            try { row = JSON.parse(btn.getAttribute('data-open-reject') || '{}'); } catch (e) {}
+            document.getElementById('prRejCategory').value = row.category || '';
+            document.getElementById('prRejId').value = row.id || '';
+            document.getElementById('prRejReason').value = 'Rejected by admin';
+            document.getElementById('prRejRefund').checked = true;
+            document.getElementById('prRejSummary').textContent = formatSummary(row);
+            const submitBtn = document.getElementById('prRejSubmitBtn');
+            if (submitBtn) { submitBtn.disabled = false; submitBtn.textContent = 'Confirm Reject'; }
+            openModal('prRejectModal');
+        });
+    });
+
+    // Quick Reject Reason Chips
+    root.querySelectorAll('[data-reason]').forEach(function (chip) {
+        chip.addEventListener('click', function () {
+            const input = document.getElementById('prRejReason');
+            if (input) input.value = chip.getAttribute('data-reason') || '';
+        });
+    });
+
+    // Double-submit locks
+    const appForm = document.getElementById('prApproveForm');
+    if (appForm) {
+        appForm.addEventListener('submit', function () {
+            const btn = document.getElementById('prAppSubmitBtn');
+            if (btn) { btn.disabled = true; btn.textContent = 'Approving...'; }
+        });
+    }
+    const rejForm = document.getElementById('prRejectForm');
+    if (rejForm) {
+        rejForm.addEventListener('submit', function () {
+            const btn = document.getElementById('prRejSubmitBtn');
+            if (btn) { btn.disabled = true; btn.textContent = 'Rejecting...'; }
+        });
+    }
+
+    root.querySelectorAll('[data-pr-close]').forEach(function (el) { el.addEventListener('click', closeModal); });
+    backdrop?.addEventListener('click', closeModal);
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeModal(); });
+})();
+</script>
+@endpush

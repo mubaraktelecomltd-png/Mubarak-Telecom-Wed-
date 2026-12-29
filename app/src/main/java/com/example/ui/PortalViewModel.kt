@@ -524,6 +524,14 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
             "laravel",
             "dashboard",
             "home",
+            "drive",
+            "drive offer",
+            "drive offers",
+            "drive pack",
+            "drive packs",
+            "ড্রাইভ অফার",
+            "ড্রাইভ প্যাক",
+            "ড্রাইভ",
         )
     }
 
