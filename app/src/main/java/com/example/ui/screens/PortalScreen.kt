@@ -422,12 +422,18 @@ fun injectWebViewCompatibilityFixes(
                                     'pointer-events: none !important;' +
                                 '}' +
                                 'body { padding-top: 10px !important; }' +
-                                '.drv-alert-success, .reg-alert-success, .rg-alert-success, .pack-alert-success, ' +
-                                '.flx-alert-success, .mfs-alert-success, .alert-success, .alert.alert-success, ' +
-                                '.sm-alert.success, #serverSuccessAlert, .pr-flash-success, ' +
-                                '.bottom-status-box.success, .flash-success, .flash-message.success, ' +
-                                '.status-alert.success, .alert-box.success, .notice-success, ' +
-                                '.msg-success, .success-banner, .success-alert {' +
+                                '.drv-alert-success, .drv-alert-info, .reg-alert-success, .reg-alert-info, ' +
+                                '.rg-alert-success, .pack-alert-success, .flx-alert-success, .flexiload-alert-success, ' +
+                                '.recharge-alert-success, .mfs-alert-success, .mfs-alert.success, ' +
+                                '.bkash-alert-success, .nagad-alert-success, .rocket-alert-success, .upay-alert-success, ' +
+                                '.am-alert-success, .add-money-alert-success, .alert-success, .alert.alert-success, ' +
+                                '.alert-info, .sm-alert.success, .sm-alert.info, #serverSuccessAlert, ' +
+                                '.pr-flash-success, .bottom-status-box.success, .bottom-status-box.info, ' +
+                                '.flash-ok, .flash-success, .flash-info, .flash-message.success, ' +
+                                '.status-alert.success, .status-banner.success, .alert-box.success, ' +
+                                '.notice-success, .msg-success, .success-msg, .order-success, ' +
+                                '.success-banner, .success-alert, .toast-success, .snackbar-success, ' +
+                                '.notyf__toast--success, .toastify-success {' +
                                     'display: none !important;' +
                                     'height: 0 !important;' +
                                     'min-height: 0 !important;' +
@@ -442,22 +448,60 @@ fun injectWebViewCompatibilityFixes(
                             head.appendChild(subStyle);
                         }
 
-                        // Hide any custom-classed inline success status banner on portal subpages (never error alerts or table badges)
-                        var statusNodes = document.querySelectorAll('[role="status"]');
-                        for (var s = 0; s < statusNodes.length; s++) {
-                            var sEl = statusNodes[s];
-                            var sCls = (sEl.className && typeof sEl.className === 'string') ? sEl.className.toLowerCase() : '';
-                            var sTxt = (sEl.textContent || '').toLowerCase();
-                            var isFlashSuccess =
-                                sCls.indexOf('success') !== -1 ||
-                                sTxt.indexOf('has been submitted') !== -1 ||
-                                sTxt.indexOf('was deducted from your') !== -1 ||
-                                sTxt.indexOf('request submitted') !== -1 ||
-                                sTxt.indexOf('সফলভাবে জমা') !== -1 ||
-                                sTxt.indexOf('সফলভাবে সম্পন্ন') !== -1;
-                            if (isFlashSuccess && sCls.indexOf('danger') === -1 && sCls.indexOf('error') === -1 && sCls.indexOf('badge') === -1) {
-                                sEl.style.setProperty('display', 'none', 'important');
-                            }
+                        // Hide request-submitted / success flash banners, toasts & popups on ALL portal subpages
+                        // (never hides validation/PIN/balance error alerts, confirmation dialogs, or history badges)
+                        function hideRequestMessages(root) {
+                            try {
+                                var scope = root && root.querySelectorAll ? root : document;
+                                var nodes = scope.querySelectorAll('[role="status"], .toast, .pr-toast, .snackbar, .swal2-container');
+                                for (var s = 0; s < nodes.length; s++) {
+                                    var sEl = nodes[s];
+                                    var sCls = (sEl.className && typeof sEl.className === 'string') ? sEl.className.toLowerCase() : '';
+                                    var sTxt = (sEl.textContent || '').toLowerCase();
+                                    if (sCls.indexOf('danger') !== -1 || sCls.indexOf('error') !== -1 || sCls.indexOf('err') !== -1 || sCls.indexOf('badge') !== -1) {
+                                        continue;
+                                    }
+                                    if (sCls.indexOf('swal2-container') !== -1) {
+                                        var isSwalSuccess = !!sEl.querySelector('.swal2-success, .swal2-icon-success');
+                                        if (!isSwalSuccess) continue;
+                                        sEl.style.setProperty('display', 'none', 'important');
+                                        continue;
+                                    }
+                                    var isRequestMsg =
+                                        sCls.indexOf('success') !== -1 ||
+                                        sCls.indexOf('flash-ok') !== -1 ||
+                                        sTxt.indexOf('has been submitted') !== -1 ||
+                                        sTxt.indexOf('submitted as pending') !== -1 ||
+                                        sTxt.indexOf('was deducted from your') !== -1 ||
+                                        sTxt.indexOf('request submitted') !== -1 ||
+                                        sTxt.indexOf('order submitted') !== -1 ||
+                                        sTxt.indexOf('successfully submitted') !== -1 ||
+                                        sTxt.indexOf('সফলভাবে জমা') !== -1 ||
+                                        sTxt.indexOf('সফলভাবে সম্পন্ন') !== -1 ||
+                                        sTxt.indexOf('রিকোয়েস্ট সফল') !== -1 ||
+                                        sTxt.indexOf('রিকোয়েস্ট সফল') !== -1 ||
+                                        sTxt.indexOf('অর্ডার সফল') !== -1 ||
+                                        sTxt.indexOf('জমা হয়েছে') !== -1 ||
+                                        sTxt.indexOf('জমা হয়েছে') !== -1 ||
+                                        (sTxt.indexOf('পেন্ডিং') !== -1 && (sTxt.indexOf('trxid') !== -1 || sTxt.indexOf('ref') !== -1 || sTxt.indexOf('রিকোয়েস্ট') !== -1 || sTxt.indexOf('রিকোয়েস্ট') !== -1 || sTxt.indexOf('অর্ডার') !== -1));
+                                    if (isRequestMsg) {
+                                        sEl.style.setProperty('display', 'none', 'important');
+                                        sEl.classList.remove('show');
+                                    }
+                                }
+                            } catch (hideErr) {}
+                        }
+                        hideRequestMessages(document);
+                        if (!window.__MUBK_MSG_OBSERVER__ && typeof MutationObserver !== 'undefined' && document.body) {
+                            window.__MUBK_MSG_OBSERVER__ = new MutationObserver(function() {
+                                hideRequestMessages(document);
+                            });
+                            window.__MUBK_MSG_OBSERVER__.observe(document.body, {
+                                childList: true,
+                                subtree: true,
+                                attributes: true,
+                                attributeFilter: ['class']
+                            });
                         }
 
                         // Safe detector for custom fixed/sticky top header bars on inner Blade pages (e.g. Send Money, History)
@@ -712,13 +756,19 @@ fun injectWebViewCompatibilityFixes(
                         /* Hide browser scrollbars completely */
                         '::-webkit-scrollbar { width: 0 !important; height: 0 !important; display: none !important; }' +
                         'html, body { scrollbar-width: none !important; -ms-overflow-style: none !important; }' +
-                        /* Hide web success flash banners inside the app across dashboard & portal services */
-                        '.drv-alert-success, .reg-alert-success, .rg-alert-success, .pack-alert-success, ' +
-                        '.flx-alert-success, .mfs-alert-success, .alert-success, .alert.alert-success, ' +
-                        '.sm-alert.success, #serverSuccessAlert, .pr-flash-success, ' +
-                        '.bottom-status-box.success, .flash-success, .flash-message.success, ' +
-                        '.status-alert.success, .alert-box.success, .notice-success, ' +
-                        '.msg-success, .success-banner, .success-alert {' +
+                        /* Hide web request-confirmation flash banners inside the app across dashboard & all portal services */
+                        '.drv-alert-success, .drv-alert-info, .reg-alert-success, .reg-alert-info, ' +
+                        '.rg-alert-success, .pack-alert-success, .flx-alert-success, .flexiload-alert-success, ' +
+                        '.recharge-alert-success, .mfs-alert-success, .mfs-alert.success, ' +
+                        '.bkash-alert-success, .nagad-alert-success, .rocket-alert-success, .upay-alert-success, ' +
+                        '.am-alert-success, .add-money-alert-success, .alert-success, .alert.alert-success, ' +
+                        '.alert-info, .sm-alert.success, .sm-alert.info, #serverSuccessAlert, ' +
+                        '.pr-flash-success, .bottom-status-box.success, .bottom-status-box.info, ' +
+                        '.flash-ok, .flash-success, .flash-info, .flash-message.success, ' +
+                        '.status-alert.success, .status-banner.success, .alert-box.success, ' +
+                        '.notice-success, .msg-success, .success-msg, .order-success, ' +
+                        '.success-banner, .success-alert, .toast-success, .snackbar-success, ' +
+                        '.notyf__toast--success, .toastify-success {' +
                             'display: none !important;' +
                             'height: 0 !important;' +
                             'min-height: 0 !important;' +
@@ -1466,6 +1516,54 @@ fun injectWebViewCompatibilityFixes(
                         });
                     });
                 }
+                // Hide dynamic request-confirmation toasts/popups on dashboard too (keep error alerts & copy toasts)
+                function hideDashboardRequestMessages() {
+                    try {
+                        var nodes = document.querySelectorAll('[role="status"], .toast, .snackbar, .swal2-container');
+                        for (var s = 0; s < nodes.length; s++) {
+                            var sEl = nodes[s];
+                            var sCls = (sEl.className && typeof sEl.className === 'string') ? sEl.className.toLowerCase() : '';
+                            var sTxt = (sEl.textContent || '').toLowerCase();
+                            if (sCls.indexOf('danger') !== -1 || sCls.indexOf('error') !== -1 || sCls.indexOf('err') !== -1 || sCls.indexOf('badge') !== -1) {
+                                continue;
+                            }
+                            if (sCls.indexOf('swal2-container') !== -1) {
+                                if (sEl.querySelector('.swal2-success, .swal2-icon-success')) {
+                                    sEl.style.setProperty('display', 'none', 'important');
+                                }
+                                continue;
+                            }
+                            var isReq =
+                                sCls.indexOf('success') !== -1 ||
+                                sCls.indexOf('flash-ok') !== -1 ||
+                                sTxt.indexOf('has been submitted') !== -1 ||
+                                sTxt.indexOf('submitted as pending') !== -1 ||
+                                sTxt.indexOf('was deducted from your') !== -1 ||
+                                sTxt.indexOf('request submitted') !== -1 ||
+                                sTxt.indexOf('order submitted') !== -1 ||
+                                sTxt.indexOf('সফলভাবে জমা') !== -1 ||
+                                sTxt.indexOf('সফলভাবে সম্পন্ন') !== -1 ||
+                                sTxt.indexOf('রিকোয়েস্ট সফল') !== -1 ||
+                                sTxt.indexOf('রিকোয়েস্ট সফল') !== -1 ||
+                                sTxt.indexOf('অর্ডার সফল') !== -1;
+                            if (isReq) {
+                                sEl.style.setProperty('display', 'none', 'important');
+                                sEl.classList.remove('show');
+                            }
+                        }
+                    } catch (e) {}
+                }
+                hideDashboardRequestMessages();
+                if (!window.__MUBK_MSG_OBSERVER__ && typeof MutationObserver !== 'undefined' && document.body) {
+                    window.__MUBK_MSG_OBSERVER__ = new MutationObserver(hideDashboardRequestMessages);
+                    window.__MUBK_MSG_OBSERVER__.observe(document.body, {
+                        childList: true,
+                        subtree: true,
+                        attributes: true,
+                        attributeFilter: ['class']
+                    });
+                }
+
                 if (window.__MUBK_MODAL_OBSERVER__) {
                     document.querySelectorAll('.modal-backdrop').forEach(function(bd) {
                         if (!bd.__mubkObserved) {
