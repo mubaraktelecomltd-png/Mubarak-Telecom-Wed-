@@ -421,8 +421,43 @@ fun injectWebViewCompatibilityFixes(
                                     'visibility: hidden !important;' +
                                     'pointer-events: none !important;' +
                                 '}' +
-                                'body { padding-top: 10px !important; }';
+                                'body { padding-top: 10px !important; }' +
+                                '.drv-alert-success, .reg-alert-success, .rg-alert-success, .pack-alert-success, ' +
+                                '.flx-alert-success, .mfs-alert-success, .alert-success, .alert.alert-success, ' +
+                                '.sm-alert.success, #serverSuccessAlert, .pr-flash-success, ' +
+                                '.bottom-status-box.success, .flash-success, .flash-message.success, ' +
+                                '.status-alert.success, .alert-box.success, .notice-success, ' +
+                                '.msg-success, .success-banner, .success-alert {' +
+                                    'display: none !important;' +
+                                    'height: 0 !important;' +
+                                    'min-height: 0 !important;' +
+                                    'max-height: 0 !important;' +
+                                    'margin: 0 !important;' +
+                                    'padding: 0 !important;' +
+                                    'border: 0 !important;' +
+                                    'overflow: hidden !important;' +
+                                    'visibility: hidden !important;' +
+                                    'pointer-events: none !important;' +
+                                '}';
                             head.appendChild(subStyle);
+                        }
+
+                        // Hide any custom-classed inline success status banner on portal subpages (never error alerts or table badges)
+                        var statusNodes = document.querySelectorAll('[role="status"]');
+                        for (var s = 0; s < statusNodes.length; s++) {
+                            var sEl = statusNodes[s];
+                            var sCls = (sEl.className && typeof sEl.className === 'string') ? sEl.className.toLowerCase() : '';
+                            var sTxt = (sEl.textContent || '').toLowerCase();
+                            var isFlashSuccess =
+                                sCls.indexOf('success') !== -1 ||
+                                sTxt.indexOf('has been submitted') !== -1 ||
+                                sTxt.indexOf('was deducted from your') !== -1 ||
+                                sTxt.indexOf('request submitted') !== -1 ||
+                                sTxt.indexOf('সফলভাবে জমা') !== -1 ||
+                                sTxt.indexOf('সফলভাবে সম্পন্ন') !== -1;
+                            if (isFlashSuccess && sCls.indexOf('danger') === -1 && sCls.indexOf('error') === -1 && sCls.indexOf('badge') === -1) {
+                                sEl.style.setProperty('display', 'none', 'important');
+                            }
                         }
 
                         // Safe detector for custom fixed/sticky top header bars on inner Blade pages (e.g. Send Money, History)
@@ -677,6 +712,24 @@ fun injectWebViewCompatibilityFixes(
                         /* Hide browser scrollbars completely */
                         '::-webkit-scrollbar { width: 0 !important; height: 0 !important; display: none !important; }' +
                         'html, body { scrollbar-width: none !important; -ms-overflow-style: none !important; }' +
+                        /* Hide web success flash banners inside the app across dashboard & portal services */
+                        '.drv-alert-success, .reg-alert-success, .rg-alert-success, .pack-alert-success, ' +
+                        '.flx-alert-success, .mfs-alert-success, .alert-success, .alert.alert-success, ' +
+                        '.sm-alert.success, #serverSuccessAlert, .pr-flash-success, ' +
+                        '.bottom-status-box.success, .flash-success, .flash-message.success, ' +
+                        '.status-alert.success, .alert-box.success, .notice-success, ' +
+                        '.msg-success, .success-banner, .success-alert {' +
+                            'display: none !important;' +
+                            'height: 0 !important;' +
+                            'min-height: 0 !important;' +
+                            'max-height: 0 !important;' +
+                            'margin: 0 !important;' +
+                            'padding: 0 !important;' +
+                            'border: 0 !important;' +
+                            'overflow: hidden !important;' +
+                            'visibility: hidden !important;' +
+                            'pointer-events: none !important;' +
+                        '}' +
                         /* Native touch feel: disable accidental text selection outside form inputs */
                         'body, a, button, .card, .tile, .tile-icon, .tile-label, .user-bottom-nav, img {' +
                             '-webkit-user-select: none !important;' +
