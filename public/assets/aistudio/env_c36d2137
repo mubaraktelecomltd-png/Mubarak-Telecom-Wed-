@@ -1,0 +1,119 @@
+# ==========================================
+# TELECOM SERVER PRO - LARAVEL 12
+# ==========================================
+APP_NAME="Mubarak Telecom"
+APP_ENV=production
+APP_KEY=base64:Oo6DfAKr8tzk9uGhXvi3dh2TVlXB/M9GEAKHUp1hT3E=
+APP_DEBUG=false
+APP_URL=https://demo5.mubkbd.top
+APP_LOCALE=bn
+APP_FALLBACK_LOCALE=en
+APP_FAKER_LOCALE=en_US
+APP_TIMEZONE=Asia/Dhaka
+
+# LOGGING
+LOG_CHANNEL=stack
+LOG_LEVEL=error
+
+# DATABASE
+DB_CONNECTION=mysql
+DB_HOST=localhost
+DB_PORT=3306
+DB_DATABASE=mubkbdto_demo4
+DB_USERNAME=mubkbdto_demo4
+DB_PASSWORD="mubkbdto_demo4"
+
+# SESSION
+SESSION_DRIVER=file
+SESSION_LIFETIME=120
+SESSION_ENCRYPT=true
+SESSION_PATH=/
+SESSION_DOMAIN=demo5.mubkbd.top
+SESSION_SECURE_COOKIE=true
+SESSION_HTTP_ONLY=true
+SESSION_SAME_SITE=lax
+
+# CACHE & QUEUE
+CACHE_STORE=file
+QUEUE_CONNECTION=sync
+
+# MAIL (SMTP)
+MAIL_MAILER=smtp
+MAIL_HOST=mail.demo5.mubkbd.top
+MAIL_PORT=465
+MAIL_USERNAME=noreply@demo5.mubkbd.top
+MAIL_PASSWORD=
+MAIL_ENCRYPTION=ssl
+MAIL_FROM_ADDRESS="noreply@demo5.mubkbd.top"
+MAIL_FROM_NAME="${APP_NAME}"
+
+# FILESYSTEM
+FILESYSTEM_DISK=local
+
+# SECURITY
+BCRYPT_ROUNDS=12
+HASH_VERIFY=true
+
+# ==========================================
+# PANEL & ADMIN SETTINGS
+# ==========================================
+DEFAULT_CURRENCY=BDT
+DEFAULT_COUNTRY=BD
+DEFAULT_TIMEZONE=Asia/Dhaka
+ADMIN_PANEL_NAME="Telecom Server Pro"
+ADMIN_LOGIN_PATH=/admin/login
+ADMIN_NOTIFICATION_EMAIL=mubaraktelecomltd75@gmail.com
+ADMIN_ALERT_ON_PENDING_MFS=true
+ADMIN_ALERT_ON_NEW_ORDER=true
+
+# ==========================================
+# NOTIFICATION SETTINGS
+# ==========================================
+PUSH_NOTIFICATION_ENABLED=true
+# Enable Email/Telegram only after setting MAIL_PASSWORD / TELEGRAM_BOT_TOKEN below
+TELEGRAM_NOTIFICATION_ENABLED=false
+EMAIL_NOTIFICATION_ENABLED=false
+ADMIN_EMAIL_NOTIFICATION_ENABLED=false
+SMS_NOTIFICATION_ENABLED=false
+
+# ==========================================
+# FIREBASE CLOUD MESSAGING
+# ANDROID USER APP + ADMIN WEB PUSH
+# ==========================================
+FIREBASE_PROJECT_ID=mubarak-digital
+FIREBASE_CREDENTIALS=KEEP_YOUR_EXISTING_CREDENTIALS_JSON_PATH
+FIREBASE_MESSAGING_ENABLED=true
+
+# Firebase Web Push (Admin Panel Browser Notifications)
+FIREBASE_WEB_API_KEY=AIzaSyDhB0PEfRuAen6WmFP76zCN2rOf1x2kFQc
+FIREBASE_WEB_AUTH_DOMAIN=mubarak-digital.firebaseapp.com
+FIREBASE_WEB_STORAGE_BUCKET=mubarak-digital.firebasestorage.app
+FIREBASE_WEB_MESSAGING_SENDER_ID=399900131273
+FIREBASE_WEB_APP_ID=1:399900131273:web:5dbe4385897586f3ecb218
+FIREBASE_WEB_VAPID_KEY=BNadL6gP1PKdg86UuD0PHF6nXHZ2qU5nlRCdJO2ougogD_QSeCtJoQTeYa9MsII7j8d58ieMRqbLT9mR_ulNhbs
+
+# ==========================================
+# TELEGRAM ADMIN BOT
+# ==========================================
+TELEGRAM_BOT_TOKEN=
+TELEGRAM_ADMIN_CHAT_ID=
+
+# ==========================================
+# PAYMENT & MFS
+# ==========================================
+PAYMENT_MODE=manual
+PAYMENT_CURRENCY=BDT
+
+# ==========================================
+# RECHARGE & FALLBACK ROUTING
+# ==========================================
+RECHARGE_AUTO_PROCESS=false
+RECHARGE_AUTO_REFUND=false
+RECHARGE_DEFAULT_STATUS=pending
+RECHARGE_MODEM_TIMEOUT_SECONDS=30
+RECHARGE_MFS_FALLBACK_ENABLED=true
+
+# ==========================================
+# MAINTENANCE
+# ==========================================
+MAINTENANCE_MODE=false

@@ -33,7 +33,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -50,8 +49,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.rounded.Person
@@ -2426,8 +2423,8 @@ fun PortalScreen(
     val showPersistentHeader = !isPaymentPage &&
         PortalConfig.isAuthenticatedPortalPath(uiState.currentPageUrl)
 
-    // Ensure WebView re-computes viewport height cleanly whenever a native top bar shows/hides
-    LaunchedEffect(isPaymentPage, showPersistentHeader, webView) {
+    // Ensure WebView re-computes viewport height cleanly whenever the native header shows/hides
+    LaunchedEffect(showPersistentHeader, webView) {
         webView.post {
             webView.requestLayout()
             webView.invalidate()
@@ -2437,89 +2434,7 @@ fun PortalScreen(
     Box(modifier = modifier.fillMaxSize()) {
         Column(modifier = Modifier.fillMaxSize()) {
             // Instant (non-animated) top bar avoids mid-animation WebView compositor clip bugs
-            if (isPaymentPage) {
-                Surface(
-                    color = ComposeColor.White,
-                    shadowElevation = 2.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("payment_gateway_bar"),
-                ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(54.dp)
-                                .padding(horizontal = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            IconButton(
-                                onClick = {
-                                    webView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                    if (webView.canGoBack()) webView.goBack()
-                                },
-                                modifier = Modifier.testTag("payment_back_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                    contentDescription = stringResource(R.string.cd_back),
-                                    tint = ComposeColor(0xFF0F172A),
-                                )
-                            }
-
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.Center,
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = ComposeColor(0xFFECFDF5),
-                                    border = BorderStroke(1.dp, ComposeColor(0xFFA7F3D0)),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Filled.Lock,
-                                            contentDescription = null,
-                                            tint = ComposeColor(0xFF059669),
-                                            modifier = Modifier.size(14.dp),
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = stringResource(R.string.payment_bar_title),
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontWeight = FontWeight.Bold,
-                                            ),
-                                            color = ComposeColor(0xFF065F46),
-                                        )
-                                    }
-                                }
-                            }
-
-                            IconButton(
-                                onClick = {
-                                    webView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
-                                    webView.reload()
-                                },
-                                modifier = Modifier.testTag("payment_reload_button"),
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Refresh,
-                                    contentDescription = stringResource(R.string.cd_reload),
-                                    tint = ComposeColor(0xFF0047AB),
-                                )
-                            }
-                        }
-                        HorizontalDivider(
-                            thickness = 1.dp,
-                            color = ComposeColor(0xFFE5EAF2),
-                        )
-                    }
-                }
-            } else if (showPersistentHeader) {
+            if (showPersistentHeader) {
                 PersistentPortalHeader(
                     headerState = uiState.headerState,
                     onProfileClick = onHeaderProfileClick,

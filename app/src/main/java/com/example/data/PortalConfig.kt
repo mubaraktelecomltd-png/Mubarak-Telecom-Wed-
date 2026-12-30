@@ -91,20 +91,31 @@ object PortalConfig {
         )
         if (paymentHostTokens.any { host.contains(it) }) return true
 
-        val paymentPathTokens = listOf(
-            "/payment", "/pay/", "/mpay", "/pg/", "/checkout", "/gateway", "/pgw",
-            "/bkash", "/nagad", "/rocket", "/upay",
+        // Internal portal MFS/service pages (e.g. /user/bkash, /user/nagad, /user/rocket, /user/upay, /user/deposit)
+        // share the normal Mubarak Telecom shell and persistent native header. Only treat real checkout/gateway/callback
+        // flows on the portal origin as payment gateway pages.
+        val isInternalUserPath = isExactPortalOrigin(rawUrl) && path.startsWith("/user/")
+
+        val gatewayPathTokens = listOf(
+            "/mpay", "/pg/", "/checkout", "/gateway", "/pgw",
             "/mubarak-pay", "/mubarakpay", "/autopay", "/auto-pay",
             "/invoice/", "/execute-payment", "/execute_payment", "/execute_pa",
             "/verify-payment", "/verify_payment", "/create-payment", "/create_payment",
             "/api/execute", "/api/payment", "/api/pay", "/callback",
-            "/trx", "/deposit", "/uddoktapay", "/piprapay", "/shurjopay", "/sslcommerz", "/aamarpay",
+            "/uddoktapay", "/piprapay", "/shurjopay", "/sslcommerz", "/aamarpay",
         )
-        if (paymentPathTokens.any { path.contains(it) } || path == "/pay") return true
+        if (gatewayPathTokens.any { path.contains(it) }) return true
+
+        if (!isInternalUserPath) {
+            val nonUserPaymentPathTokens = listOf(
+                "/payment", "/pay/", "/bkash", "/nagad", "/rocket", "/upay", "/trx", "/deposit",
+            )
+            if (nonUserPaymentPathTokens.any { path.contains(it) } || path == "/pay") return true
+        }
 
         return query.contains("paymentid=") || query.contains("payment_id=") ||
             query.contains("invoice_id=") || query.contains("checkout") ||
-            query.contains("trxid=") || query.contains("token=") && path.contains("pay")
+            query.contains("trxid=") || (query.contains("token=") && path.contains("pay"))
     }
 
     /**
