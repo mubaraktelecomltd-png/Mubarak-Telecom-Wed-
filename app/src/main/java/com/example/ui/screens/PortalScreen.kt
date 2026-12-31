@@ -1814,6 +1814,12 @@ fun dispatchPinPageBiometricBridge(webView: WebView, jsBridge: MubkJsBridge) {
                     }
                 }
 
+                // Expose auto-trigger entry point for MainActivity when landing on or resuming the PIN page
+                window.__mubkTriggerPinBio = function() {
+                    if (!isPinPage || !hasBio) return false;
+                    return startNativeFingerprint();
+                };
+
                 // Provide compatible bridge aliases expected by pin-verify.blade.php
                 window.Android = window.Android || {};
                 window.Android.authenticateBiometric = function() {
@@ -1838,6 +1844,24 @@ fun dispatchPinPageBiometricBridge(webView: WebView, jsBridge: MubkJsBridge) {
                             if (ev.stopImmediatePropagation) ev.stopImmediatePropagation();
                         }
                     }, true);
+                }
+            } catch (e) {}
+        })();
+    """.trimIndent()
+    webView.post {
+        runCatching {
+            webView.evaluateJavascript(script, null)
+        }
+    }
+}
+
+fun triggerPinPageAutoBiometric(webView: WebView, jsBridge: MubkJsBridge) {
+    if (!jsBridge.isAllowedOrigin || !jsBridge.isBiometricSupported) return
+    val script = """
+        (function() {
+            try {
+                if (typeof window.__mubkTriggerPinBio === 'function') {
+                    window.__mubkTriggerPinBio();
                 }
             } catch (e) {}
         })();

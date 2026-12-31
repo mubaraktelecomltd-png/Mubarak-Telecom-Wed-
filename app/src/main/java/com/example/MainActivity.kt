@@ -98,6 +98,7 @@ import com.example.ui.screens.dispatchPickedContactToWebView
 import com.example.ui.screens.dispatchPinPageBiometricBridge
 import com.example.ui.screens.invokeBiometricJsCallback
 import com.example.ui.screens.registerNativeBiometricWithPortal
+import com.example.ui.screens.triggerPinPageAutoBiometric
 import com.example.ui.theme.MubkPortalTheme
 import com.example.util.NetworkMonitor
 import kotlinx.coroutines.delay
@@ -426,12 +427,23 @@ private fun MubarakTelecomApp(
         }
     }
 
+    var isPinBioPromptActive by remember { mutableStateOf(false) }
+    var pinBioPromptShownForVisit by remember { mutableStateOf(false) }
+    var pinBioForegroundTick by remember { mutableStateOf(0) }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_STOP -> viewModel.onAppBackgrounded()
+                Lifecycle.Event.ON_STOP -> {
+                    isPinBioPromptActive = false
+                    pinBioPromptShownForVisit = false
+                    viewModel.onAppBackgrounded()
+                }
                 Lifecycle.Event.ON_START -> viewModel.onAppForegrounded()
-                Lifecycle.Event.ON_RESUME -> viewModel.refreshEnvironmentStatus()
+                Lifecycle.Event.ON_RESUME -> {
+                    viewModel.refreshEnvironmentStatus()
+                    pinBioForegroundTick += 1
+                }
                 else -> Unit
             }
         }
@@ -454,12 +466,13 @@ private fun MubarakTelecomApp(
         }
     }
 
-    // Request notification permission on Android 13+ after splash finishes and app is unlocked
+    // Request notification permission on Android 13+ after splash finishes, unlocked, and past PIN verification
     var askedPermissionOnce by remember { mutableStateOf(false) }
-    LaunchedEffect(isSplashVisible, uiState.isAppLocked) {
+    LaunchedEffect(isSplashVisible, uiState.isAppLocked, uiState.currentPageUrl) {
         if (
             !isSplashVisible &&
             !uiState.isAppLocked &&
+            !PortalConfig.isPinVerifyUrl(uiState.currentPageUrl) &&
             !askedPermissionOnce &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             !uiState.hasNotificationPermission
@@ -490,16 +503,19 @@ private fun MubarakTelecomApp(
             biometricStatusCodeValue = initialBioCaps.statusCode,
             onRequestBiometricAuth = { callbackName ->
                 activity.runOnUiThread {
+                    isPinBioPromptActive = true
                     BiometricHelper.authenticate(
                         activity = activity,
                         negativeButtonText = activity.getString(R.string.biometric_prompt_web_negative),
                         onSuccess = {
+                            isPinBioPromptActive = false
                             viewModel.unlockApp()
                             webViewRef?.let { wv ->
                                 invokeBiometricJsCallback(wv, callbackName, true, "ok")
                             }
                         },
                         onError = { errorCode, message ->
+                            isPinBioPromptActive = false
                             if (errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON) {
                                 webViewRef?.let { wv ->
                                     invokeBiometricJsCallback(wv, callbackName, false, "PIN_FALLBACK")
@@ -640,6 +656,53 @@ private fun MubarakTelecomApp(
         jsBridge.biometricPromptCountValue = uiState.biometricPromptCount
         dispatchBiometricStatusToWebView(webView, jsBridge)
         dispatchPinPageBiometricBridge(webView, jsBridge)
+    }
+
+    // Auto-show native fingerprint prompt every time user enters, reloads, or returns to the PIN verification page
+    LaunchedEffect(
+        isSplashVisible,
+        uiState.currentPageUrl,
+        uiState.isLoadingPage,
+        uiState.isBiometricSupported,
+        uiState.isAppLocked,
+        pinBioForegroundTick,
+        webView,
+    ) {
+        val isPinPage = PortalConfig.isPinVerifyUrl(uiState.currentPageUrl)
+        if (!isPinPage || uiState.isLoadingPage) {
+            pinBioPromptShownForVisit = false
+            return@LaunchedEffect
+        }
+        if (
+            isSplashVisible ||
+            uiState.isAppLocked ||
+            !uiState.isBiometricSupported ||
+            pinBioPromptShownForVisit ||
+            isPinBioPromptActive
+        ) {
+            return@LaunchedEffect
+        }
+        if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            return@LaunchedEffect
+        }
+        delay(300L)
+        val liveUrl = webView.url ?: uiState.currentPageUrl
+        if (
+            !isSplashVisible &&
+            !uiState.isAppLocked &&
+            PortalConfig.isPinVerifyUrl(liveUrl) &&
+            !pinBioPromptShownForVisit &&
+            !isPinBioPromptActive &&
+            lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) &&
+            BiometricHelper.canAuthenticate(activity)
+        ) {
+            pinBioPromptShownForVisit = true
+            jsBridge.isAllowedOrigin = PortalConfig.isExactPortalOrigin(liveUrl) &&
+                !PortalConfig.isPaymentGatewayUrl(liveUrl)
+            jsBridge.isBiometricSupported = true
+            dispatchPinPageBiometricBridge(webView, jsBridge)
+            triggerPinPageAutoBiometric(webView, jsBridge)
+        }
     }
 
     // Keep JS bridge synced and push the single login FCM token ONCE per session

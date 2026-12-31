@@ -70,6 +70,13 @@ object PortalConfig {
             path.startsWith("/app")
     }
 
+    fun isPinVerifyUrl(rawUrl: String?): Boolean {
+        if (rawUrl.isNullOrBlank() || !isExactPortalOrigin(rawUrl)) return false
+        val path = runCatching { Uri.parse(rawUrl).path.orEmpty().lowercase(Locale.US) }.getOrDefault("")
+        return path.startsWith("/user/pin-verify") ||
+            path.startsWith("/user/quick-pin-login")
+    }
+
     fun isAuthenticatedPortalPath(rawUrl: String?): Boolean {
         if (rawUrl.isNullOrBlank() || !isExactPortalOrigin(rawUrl)) return false
         val path = runCatching { Uri.parse(rawUrl).path.orEmpty() }.getOrDefault("")
