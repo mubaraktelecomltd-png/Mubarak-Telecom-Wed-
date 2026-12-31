@@ -62,6 +62,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -74,6 +78,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -85,6 +91,8 @@ import com.example.R
 import com.example.data.PortalConfig
 import com.example.data.PortalHeaderState
 import com.example.data.PortalUiState
+import com.example.util.BangladeshTime
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 
 class MubkJsBridge(
@@ -221,6 +229,18 @@ class MubkJsBridge(
         onRequestContactPicker()
     }
 
+    @JavascriptInterface
+    fun getTimeZone(): String = if (isAllowedOrigin) BangladeshTime.ZONE_ID else ""
+
+    @JavascriptInterface
+    fun getBangladeshUtcOffsetMinutes(): Int = if (isAllowedOrigin) BangladeshTime.UTC_OFFSET_MINUTES else 0
+
+    @JavascriptInterface
+    fun getBangladeshTimeIso(): String = if (isAllowedOrigin) BangladeshTime.formatIso() else ""
+
+    @JavascriptInterface
+    fun getBangladeshTimeDisplay(): String = if (isAllowedOrigin) BangladeshTime.formatDateTime() else ""
+
     fun buildPayloadJsonString(): String {
         return JSONObject().apply {
             put("fcm_token", tokenSnapshot)
@@ -228,6 +248,8 @@ class MubkJsBridge(
             put("device_id", deviceId)
             put("device_name", deviceName)
             put("app_version", appVersion)
+            put("timezone", BangladeshTime.ZONE_ID)
+            put("utc_offset_minutes", BangladeshTime.UTC_OFFSET_MINUTES)
         }.toString()
     }
 
@@ -1369,6 +1391,9 @@ fun injectWebViewCompatibilityFixes(
                         var rawTitle = String(n.title || '').trim();
                         var rawBody = String(n.body || n.message || n.description || n.content || '').trim();
                         var rawTime = String(n.time || n.created_at_formatted || n.created_at || n.date || '').trim();
+                        if (rawTime && typeof window.mubkFormatBangladeshTime === 'function') {
+                            rawTime = window.mubkFormatBangladeshTime(rawTime);
+                        }
                         var rawImg = mubkSafeImgUrl(n.image_url || n.image || n.banner_url || n.banner || n.photo || n.img || '');
 
                         var html = '';
@@ -2299,6 +2324,139 @@ fun dispatchFcmTokenToWebView(webView: WebView, jsBridge: MubkJsBridge) {
     }
 }
 
+fun dispatchBangladeshTimeBridge(webView: WebView, jsBridge: MubkJsBridge) {
+    if (!jsBridge.isAllowedOrigin) return
+    val tz = JSONObject.quote(BangladeshTime.ZONE_ID)
+    val offset = BangladeshTime.UTC_OFFSET_MINUTES
+    val script = """
+        (function() {
+            try {
+                var BD_TZ = $tz;
+                var BD_OFFSET_MIN = $offset;
+                window.__MUBK_TIMEZONE__ = BD_TZ;
+                window.__MUBK_UTC_OFFSET_MIN__ = BD_OFFSET_MIN;
+
+                function formatBdDate(dateObj) {
+                    if (!(dateObj instanceof Date) || isNaN(dateObj.getTime())) return null;
+                    try {
+                        var parts = new Intl.DateTimeFormat('en-GB', {
+                            timeZone: BD_TZ,
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            hour12: true
+                        }).formatToParts(dateObj);
+                        var map = {};
+                        for (var i = 0; i < parts.length; i++) {
+                            map[parts[i].type] = parts[i].value;
+                        }
+                        var period = String(map.dayPeriod || '').toUpperCase();
+                        return map.day + ' ' + map.month + ' ' + map.year + ', ' + map.hour + ':' + map.minute + ' ' + period;
+                    } catch (e) {
+                        var shifted = new Date(dateObj.getTime() + BD_OFFSET_MIN * 60000);
+                        var months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+                        var dd = String(shifted.getUTCDate()).padStart(2, '0');
+                        var mmm = months[shifted.getUTCMonth()];
+                        var yyyy = shifted.getUTCFullYear();
+                        var hh24 = shifted.getUTCHours();
+                        var ampm = hh24 >= 12 ? 'PM' : 'AM';
+                        var hh12 = String(hh24 % 12 || 12).padStart(2, '0');
+                        var min = String(shifted.getUTCMinutes()).padStart(2, '0');
+                        return dd + ' ' + mmm + ' ' + yyyy + ', ' + hh12 + ':' + min + ' ' + ampm;
+                    }
+                }
+
+                window.mubkFormatBangladeshTime = function(input) {
+                    if (input === null || input === undefined) return '';
+                    var str = String(input).trim();
+                    if (!str) return '';
+                    // Numeric epoch millis or seconds
+                    if (/^\d{10,13}$/.test(str)) {
+                        var num = Number(str);
+                        if (str.length === 10) num *= 1000;
+                        var epFormatted = formatBdDate(new Date(num));
+                        return epFormatted || str;
+                    }
+                    // ISO 8601 with explicit Z or offset (e.g., 2026-12-31T08:15:00Z or +00:00)
+                    if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})$/i.test(str)) {
+                        var normalizedIso = str.replace(' ', 'T');
+                        var parsedIso = formatBdDate(new Date(normalizedIso));
+                        return parsedIso || str;
+                    }
+                    // Leave already-localized human strings untouched (e.g. "31 Dec 2026, 02:15 PM")
+                    return str;
+                };
+
+                // Default display-formatting calls to Asia/Dhaka ONLY when caller omitted timeZone
+                if (!window.__MUBK_TZ_PATCHED__) {
+                    window.__MUBK_TZ_PATCHED__ = true;
+
+                    function withBdTz(opts) {
+                        var copy = {};
+                        if (opts && typeof opts === 'object') {
+                            for (var k in opts) {
+                                if (Object.prototype.hasOwnProperty.call(opts, k)) copy[k] = opts[k];
+                            }
+                        }
+                        if (!copy.timeZone) {
+                            copy.timeZone = BD_TZ;
+                        }
+                        return copy;
+                    }
+
+                    var origToLocaleString = Date.prototype.toLocaleString;
+                    Date.prototype.toLocaleString = function(locales, options) {
+                        return origToLocaleString.call(this, locales || 'en-GB', withBdTz(options));
+                    };
+                    var origToLocaleDateString = Date.prototype.toLocaleDateString;
+                    Date.prototype.toLocaleDateString = function(locales, options) {
+                        return origToLocaleDateString.call(this, locales || 'en-GB', withBdTz(options));
+                    };
+                    var origToLocaleTimeString = Date.prototype.toLocaleTimeString;
+                    Date.prototype.toLocaleTimeString = function(locales, options) {
+                        return origToLocaleTimeString.call(this, locales || 'en-GB', withBdTz(options));
+                    };
+
+                    if (typeof Intl !== 'undefined' && typeof Intl.DateTimeFormat === 'function') {
+                        var OrigDTF = Intl.DateTimeFormat;
+                        var WrappedDTF = function(locales, options) {
+                            if (!(this instanceof WrappedDTF)) {
+                                return new OrigDTF(locales, withBdTz(options));
+                            }
+                            return new OrigDTF(locales, withBdTz(options));
+                        };
+                        WrappedDTF.prototype = OrigDTF.prototype;
+                        WrappedDTF.supportedLocalesOf = OrigDTF.supportedLocalesOf.bind(OrigDTF);
+                        Intl.DateTimeFormat = WrappedDTF;
+                    }
+                }
+
+                // Convert explicit UTC/ISO timestamps inside marked DOM elements
+                var timeNodes = document.querySelectorAll('[data-bd-time], [data-utc-time], time[datetime], .mubk-notice-time span');
+                for (var t = 0; t < timeNodes.length; t++) {
+                    var node = timeNodes[t];
+                    var raw = node.getAttribute('data-utc-time') || node.getAttribute('data-bd-time') || node.getAttribute('datetime') || (node.textContent || '').trim();
+                    var converted = window.mubkFormatBangladeshTime(raw);
+                    if (converted && converted !== (node.textContent || '').trim()) {
+                        node.textContent = converted;
+                    }
+                }
+
+                window.dispatchEvent(new CustomEvent('mubk:timezone-ready', {
+                    detail: { timeZone: BD_TZ, offsetMinutes: BD_OFFSET_MIN }
+                }));
+            } catch (e) {}
+        })();
+    """.trimIndent()
+    webView.post {
+        runCatching {
+            webView.evaluateJavascript(script, null)
+        }
+    }
+}
+
 @SuppressLint("SetJavaScriptEnabled")
 fun createConfiguredWebView(
     webView: WebView,
@@ -2341,6 +2499,10 @@ fun createConfiguredWebView(
     val cookieManager = CookieManager.getInstance()
     cookieManager.setAcceptCookie(true)
     cookieManager.setAcceptThirdPartyCookies(webView, true)
+    cookieManager.setCookie(
+        "https://${PortalConfig.ALLOWED_HOST}",
+        "app_timezone=${BangladeshTime.ZONE_ID}; Path=/; Secure; SameSite=Lax",
+    )
 
     webView.settings.apply {
         javaScriptEnabled = true
@@ -2493,6 +2655,7 @@ fun createConfiguredWebView(
             if (view != null) {
                 injectWebViewCompatibilityFixes(view, jsBridge, currentUrl)
                 if (!isPaymentPage) {
+                    dispatchBangladeshTimeBridge(view, jsBridge)
                     dispatchLiveHeaderSync(view, jsBridge)
                     dispatchBiometricStatusToWebView(view, jsBridge)
                     dispatchPinPageBiometricBridge(view, jsBridge)
@@ -2535,6 +2698,7 @@ fun createConfiguredWebView(
                             }
                         }, 300L)
                     }
+                    dispatchBangladeshTimeBridge(view, jsBridge)
                     dispatchLiveHeaderSync(view, jsBridge)
                     dispatchBiometricStatusToWebView(view, jsBridge)
                     dispatchPinPageBiometricBridge(view, jsBridge)
@@ -2836,6 +3000,16 @@ private fun PersistentPortalHeader(
     val displayTitle = headerState.brandTitle
         .ifBlank { stringResource(R.string.app_name) }
 
+    var bdClockText by remember { mutableStateOf(BangladeshTime.formatHeaderClock()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val now = System.currentTimeMillis()
+            bdClockText = BangladeshTime.formatHeaderClock(now)
+            delay(BangladeshTime.millisUntilNextMinute(now))
+        }
+    }
+    val bdClockCd = stringResource(R.string.cd_header_bd_time, bdClockText)
+
     Surface(
         color = ComposeColor.White,
         shadowElevation = 2.dp,
@@ -2847,7 +3021,7 @@ private fun PersistentPortalHeader(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(60.dp)
+                    .height(64.dp)
                     .padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -2884,12 +3058,12 @@ private fun PersistentPortalHeader(
                     }
                 }
 
-                // Center: Bold Royal Blue Brand Name (tap returns to Dashboard)
+                // Center: Bold Royal Blue Brand Name + Live Bangladesh Time (tap returns to Dashboard)
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .weight(1f)
-                        .height(48.dp)
+                        .height(52.dp)
                         .clip(RoundedCornerShape(10.dp))
                         .clickable(
                             role = Role.Button,
@@ -2898,16 +3072,40 @@ private fun PersistentPortalHeader(
                         .padding(horizontal = 6.dp)
                         .testTag("header_brand_title"),
                 ) {
-                    Text(
-                        text = displayTitle,
-                        color = ComposeColor(0xFF1D4ED8),
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.4.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.Center,
-                    )
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = displayTitle,
+                            color = ComposeColor(0xFF1D4ED8),
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            letterSpacing = 0.3.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.Center,
+                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .testTag("header_bd_clock")
+                                .semantics { contentDescription = bdClockCd },
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(5.dp)
+                                    .clip(CircleShape)
+                                    .background(ComposeColor(0xFF059669)),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = "$bdClockText (${BangladeshTime.SHORT_LABEL})",
+                                color = ComposeColor(0xFF475569),
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
 
                 // Right: Notice/Chat Bubble Button + Circular Site Logo Button

@@ -3,6 +3,7 @@ package com.example
 import android.app.Application
 import com.example.data.PortalStore
 import com.example.notifications.NotificationHelper
+import com.example.util.BangladeshTime
 
 class MubkApplication : Application() {
 
@@ -11,6 +12,7 @@ class MubkApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        BangladeshTime.enforceProcessDefault()
         portalStore = PortalStore(applicationContext)
         NotificationHelper.ensureNotificationChannel(applicationContext)
     }

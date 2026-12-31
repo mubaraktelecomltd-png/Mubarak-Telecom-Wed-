@@ -32,6 +32,7 @@
     <string name="cd_header_profile">প্রোফাইল খুলুন</string>
     <string name="cd_header_notifications">নোটিফিকেশন ও নোটিশ দেখুন</string>
     <string name="cd_header_level_logo">লেভেল আপগ্রেড দেখুন</string>
+    <string name="cd_header_bd_time">বাংলাদেশের বর্তমান সময়: %1$s</string>
 
     <!-- Alerts Screen -->
     <string name="alerts_title">বিজ্ঞপ্তি ইনবক্স</string>
