@@ -78,6 +78,21 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
             }
         }
         viewModelScope.launch {
+            store.userAvatarUrlFlow.collect { savedAvatar ->
+                if (!savedAvatar.isNullOrBlank()) {
+                    _uiState.update { state ->
+                        if (state.headerState.avatarUrl.isNullOrBlank()) {
+                            state.copy(
+                                headerState = state.headerState.copy(avatarUrl = savedAvatar)
+                            )
+                        } else {
+                            state
+                        }
+                    }
+                }
+            }
+        }
+        viewModelScope.launch {
             store.startPageFlow.collect { option ->
                 _uiState.update { it.copy(startPage = option) }
             }
@@ -239,10 +254,11 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
         val cleanBrand = rawBrand.takeIf {
             it.isNotBlank() && it.lowercase() !in FALLBACK_SITE_NAMES
         }.orEmpty()
-        val cleanAvatar = avatarUrl?.trim()?.takeIf { it.startsWith("https://") }
-        val cleanLogo = logoUrl?.trim()?.takeIf { it.startsWith("https://") }
+        val cleanAvatar = avatarUrl?.trim()?.takeIf { it.startsWith("https://") && it.length <= 512 }
+        val cleanLogo = logoUrl?.trim()?.takeIf { it.startsWith("https://") && it.length <= 512 }
         val previous = _uiState.value.headerState
         val brandChanged = cleanBrand.isNotBlank() && cleanBrand != previous.brandTitle
+        val avatarChanged = cleanAvatar != null && cleanAvatar != previous.avatarUrl
         val logoChanged = cleanLogo != null && cleanLogo != previous.logoUrl
         _uiState.update { state ->
             val current = state.headerState
@@ -264,10 +280,26 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
                 store.saveSiteBrandTitle(cleanBrand)
             }
         }
+        if (avatarChanged && cleanAvatar != null) {
+            viewModelScope.launch {
+                store.saveUserAvatarUrl(cleanAvatar)
+            }
+        }
         if (logoChanged && cleanLogo != null) {
             viewModelScope.launch {
                 store.saveSiteLogoUrl(cleanLogo)
             }
+        }
+    }
+
+    fun clearHeaderAvatar() {
+        _uiState.update { state ->
+            state.copy(
+                headerState = state.headerState.copy(avatarUrl = null)
+            )
+        }
+        viewModelScope.launch {
+            store.clearUserAvatarUrl()
         }
     }
 
@@ -297,6 +329,9 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
         if (isAuthPage && isLoginOrPinUrl(url)) {
             hasPassedAuthThisLaunch = true
             hasPromptedThisLoginSession = false
+            if (isAccountSwitchLoginUrl(url)) {
+                clearHeaderAvatar()
+            }
         }
         _uiState.update {
             it.copy(
@@ -355,6 +390,13 @@ class PortalViewModel(application: Application) : AndroidViewModel(application) 
             path.startsWith("/user/register") ||
             path.startsWith("/user/pin-verify") ||
             path.startsWith("/user/quick-pin-login")
+    }
+
+    private fun isAccountSwitchLoginUrl(url: String): Boolean {
+        val path = runCatching { Uri.parse(url).path.orEmpty().lowercase() }.getOrDefault("")
+        return path == "/login" ||
+            path.startsWith("/user/login") ||
+            path.startsWith("/user/register")
     }
 
     private fun canShowBiometricSetupPrompt(): Boolean {

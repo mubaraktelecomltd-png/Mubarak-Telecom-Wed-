@@ -72,6 +72,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color as ComposeColor
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -87,6 +88,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.R
 import com.example.data.PortalConfig
 import com.example.data.PortalHeaderState
@@ -105,6 +107,7 @@ class MubkJsBridge(
     private val onOpenBiometricSettings: () -> Unit = {},
     private val onHapticFeedback: () -> Unit = {},
     private val onHeaderInfoSynced: (brandTitle: String, avatarUrl: String?, logoUrl: String?, unreadCount: Int) -> Unit = { _, _, _, _ -> },
+    private val onHeaderAvatarCleared: () -> Unit = {},
     private val onRequestContactPicker: () -> Unit = {},
     @Volatile var tokenSnapshot: String = "",
     @Volatile var lastSyncedFcmToken: String? = null,
@@ -127,6 +130,12 @@ class MubkJsBridge(
         val safeLogo = logoUrl.trim().takeIf { it.startsWith("https://") && it.length <= 512 }
         val safeUnread = if (unreadCount < 0) -1 else unreadCount.coerceIn(0, 999)
         onHeaderInfoSynced(safeBrand, safeAvatar, safeLogo, safeUnread)
+    }
+
+    @JavascriptInterface
+    fun clearHeaderAvatar() {
+        if (!isAllowedOrigin) return
+        onHeaderAvatarCleared()
     }
 
     @JavascriptInterface
@@ -2008,20 +2017,83 @@ fun dispatchLiveHeaderSync(webView: WebView, jsBridge: MubkJsBridge) {
                 }
                 return '';
             }
+            function resolveHttpsImageUrl(raw) {
+                try {
+                    var val = (raw || '').trim();
+                    if (!val || val === '#' || /^data:/i.test(val) || /^blob:/i.test(val) || /^javascript:/i.test(val) || /^about:/i.test(val)) {
+                        return '';
+                    }
+                    var resolved = new URL(val, window.location.href);
+                    if (resolved.protocol === 'http:' && resolved.hostname === window.location.hostname) {
+                        resolved.protocol = 'https:';
+                    }
+                    if (resolved.protocol !== 'https:') return '';
+                    var href = resolved.href;
+                    if (href.length > 512) return '';
+                    if (/\/(default[-_]?avatar|no[-_]?avatar|placeholder\.(png|jpe?g|webp|svg)|blank\.(png|gif))(\?|$)/i.test(href)) {
+                        return '';
+                    }
+                    return href;
+                } catch (e) {
+                    return '';
+                }
+            }
+            function isVisibleAvatarImg(img) {
+                if (!img) return false;
+                if (img.hidden) return false;
+                if (img.style && img.style.display === 'none') return false;
+                try {
+                    var cs = window.getComputedStyle(img);
+                    if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+                } catch (e) {}
+                if (img.complete && img.naturalWidth === 0) return false;
+                return true;
+            }
+            function resolveLiveAvatarUrl() {
+                var metaAvatar = document.querySelector('meta[name="user-avatar"]');
+                if (metaAvatar && metaAvatar.content) {
+                    var metaUrl = resolveHttpsImageUrl(metaAvatar.content);
+                    if (metaUrl) return metaUrl;
+                }
+                var dataAvatar = document.querySelector('[data-user-avatar]');
+                if (dataAvatar) {
+                    var dataUrl = resolveHttpsImageUrl(dataAvatar.getAttribute('data-user-avatar'));
+                    if (dataUrl) return dataUrl;
+                }
+                var avatarSelectors = [
+                    '#persistentAppHeader .avatar-ring img',
+                    '.app-header .avatar-ring img',
+                    '.pro-topbar .avatar-ring img',
+                    '#avatarFrame img',
+                    '.avatar-frame img',
+                    '#avatarPreviewImg',
+                    '.profile-avatar img',
+                    '.user-avatar img'
+                ];
+                for (var a = 0; a < avatarSelectors.length; a++) {
+                    var img = document.querySelector(avatarSelectors[a]);
+                    if (!img) continue;
+                    if (!img.__mubkAvatarLoadBound) {
+                        img.__mubkAvatarLoadBound = true;
+                        img.addEventListener('load', function() { pushHeaderInfoToNative(); });
+                    }
+                    if (!isVisibleAvatarImg(img)) continue;
+                    var rawSrc = img.getAttribute('src') || img.currentSrc || img.src || '';
+                    var safeUrl = resolveHttpsImageUrl(rawSrc);
+                    if (safeUrl) return safeUrl;
+                }
+                return '';
+            }
             function pushHeaderInfoToNative() {
                 try {
                     if (!window.MubkApp || typeof window.MubkApp.syncHeaderInfo !== 'function') return;
                     var brandText = resolveLiveSiteName();
-                    var avatarImg = document.querySelector('#persistentAppHeader .avatar-ring img, .app-header .avatar-ring img, .pro-topbar .avatar-ring img');
+                    var avatarSrc = resolveLiveAvatarUrl();
                     var logoImg = document.querySelector('#persistentAppHeader .pro-level-btn img, .app-header .pro-level-btn img, .company-logo-box img');
                     var badgeEl = document.querySelector('#persistentAppHeader .pro-notif-badge, .app-header .pro-notif-badge');
-                    var avatarSrc = '';
-                    if (avatarImg && avatarImg.getAttribute('src') && avatarImg.style.display !== 'none') {
-                        avatarSrc = avatarImg.src || avatarImg.getAttribute('src') || '';
-                    }
                     var logoSrc = '';
                     if (logoImg && logoImg.getAttribute('src') && logoImg.style.display !== 'none') {
-                        logoSrc = logoImg.src || logoImg.getAttribute('src') || '';
+                        logoSrc = resolveHttpsImageUrl(logoImg.currentSrc || logoImg.src || logoImg.getAttribute('src') || '');
                     }
                     var unreadCount = -1;
                     if (badgeEl) {
@@ -2034,12 +2106,37 @@ fun dispatchLiveHeaderSync(webView: WebView, jsBridge: MubkJsBridge) {
                     if (brandText || avatarSrc || logoSrc || unreadCount >= 0) {
                         window.MubkApp.syncHeaderInfo(brandText, avatarSrc, logoSrc, unreadCount);
                     }
+                    if (!avatarSrc && !window.__mubkAvatarApiFetched && typeof fetch === 'function') {
+                        var path = (window.location.pathname || '').toLowerCase();
+                        var isAuthPage = path === '/login' || path.indexOf('/user/login') === 0 || path.indexOf('/user/register') === 0 || path.indexOf('/user/pin-verify') === 0 || path.indexOf('/user/quick-pin-login') === 0;
+                        if (path.indexOf('/user/') === 0 && !isAuthPage) {
+                            window.__mubkAvatarApiFetched = true;
+                            fetch('/user/avatar-info', {
+                                method: 'GET',
+                                credentials: 'same-origin',
+                                cache: 'no-store',
+                                headers: { 'Accept': 'application/json', 'X-Requested-With': 'XMLHttpRequest' }
+                            }).then(function(res) {
+                                if (!res || !res.ok) return null;
+                                return res.json();
+                            }).then(function(data) {
+                                if (!data || !data.ok) return;
+                                var apiUrl = resolveHttpsImageUrl(data.avatar_url || '');
+                                if (apiUrl) {
+                                    window.MubkApp.syncHeaderInfo(brandText || '', apiUrl, logoSrc || '', unreadCount);
+                                } else if (data.avatar_url === null && typeof window.MubkApp.clearHeaderAvatar === 'function') {
+                                    window.MubkApp.clearHeaderAvatar();
+                                }
+                            }).catch(function() {});
+                        }
+                    }
                 } catch (err) {}
             }
             window.__mubkPushHeaderInfo = pushHeaderInfoToNative;
             pushHeaderInfoToNative();
             setTimeout(pushHeaderInfoToNative, 450);
             setTimeout(pushHeaderInfoToNative, 1200);
+            setTimeout(pushHeaderInfoToNative, 2500);
             try {
                 if (typeof MutationObserver !== 'undefined') {
                     var badgeNode = document.querySelector('#persistentAppHeader .pro-notif-badge, .app-header .pro-notif-badge');
@@ -2053,6 +2150,15 @@ fun dispatchLiveHeaderSync(webView: WebView, jsBridge: MubkJsBridge) {
                         brandNode.__mubkBrandObserved = true;
                         new MutationObserver(function() { pushHeaderInfoToNative(); })
                             .observe(brandNode, { childList: true, characterData: true, subtree: true });
+                    }
+                    var avatarContainers = document.querySelectorAll('#avatarFrame, .avatar-frame, #avatarPreviewImg, #persistentAppHeader .avatar-ring, .app-header .avatar-ring, .pro-topbar .avatar-ring, .profile-avatar, .user-avatar');
+                    for (var c = 0; c < avatarContainers.length; c++) {
+                        var node = avatarContainers[c];
+                        if (!node.__mubkAvatarObserved) {
+                            node.__mubkAvatarObserved = true;
+                            new MutationObserver(function() { pushHeaderInfoToNative(); })
+                                .observe(node, { childList: true, subtree: true, attributes: true, attributeFilter: ['src', 'style', 'data-user-avatar', 'hidden'] });
+                        }
                     }
                 }
             } catch (err) {}
@@ -3026,6 +3132,26 @@ private fun PersistentPortalHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // Left: Profile Avatar Circle (48.dp touch target, 40.dp visual circle)
+                val avatarUrl = headerState.avatarUrl?.trim()?.takeIf { it.startsWith("https://") }
+                val avatarContext = LocalContext.current
+                var avatarLoadFailed by remember(avatarUrl) { mutableStateOf(false) }
+                val avatarRequest = remember(avatarUrl, avatarContext) {
+                    avatarUrl?.let { url ->
+                        ImageRequest.Builder(avatarContext)
+                            .data(url)
+                            .crossfade(true)
+                            .apply {
+                                val host = runCatching { Uri.parse(url).host?.lowercase() }.getOrNull()
+                                if (host == PortalConfig.ALLOWED_HOST.lowercase()) {
+                                    val cookie = runCatching { CookieManager.getInstance().getCookie(url) }.getOrNull()
+                                    if (!cookie.isNullOrBlank()) {
+                                        addHeader("Cookie", cookie)
+                                    }
+                                }
+                            }
+                            .build()
+                    }
+                }
                 IconButton(
                     onClick = onProfileClick,
                     modifier = Modifier.testTag("header_profile_button"),
@@ -3038,21 +3164,26 @@ private fun PersistentPortalHeader(
                             .background(ComposeColor(0xFFF1F5F9))
                             .border(2.dp, ComposeColor(0xFF0F2B5B), CircleShape),
                     ) {
-                        if (!headerState.avatarUrl.isNullOrBlank()) {
+                        Icon(
+                            imageVector = Icons.Rounded.Person,
+                            contentDescription = if (avatarRequest == null || avatarLoadFailed) {
+                                stringResource(R.string.cd_header_profile)
+                            } else {
+                                null
+                            },
+                            tint = ComposeColor(0xFF0F172A),
+                            modifier = Modifier.size(22.dp),
+                        )
+                        if (avatarRequest != null && !avatarLoadFailed) {
                             AsyncImage(
-                                model = headerState.avatarUrl,
+                                model = avatarRequest,
                                 contentDescription = stringResource(R.string.cd_header_profile),
                                 contentScale = ContentScale.Crop,
+                                onError = { avatarLoadFailed = true },
+                                onSuccess = { avatarLoadFailed = false },
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .clip(CircleShape),
-                            )
-                        } else {
-                            Icon(
-                                imageVector = Icons.Rounded.Person,
-                                contentDescription = stringResource(R.string.cd_header_profile),
-                                tint = ComposeColor(0xFF0F172A),
-                                modifier = Modifier.size(22.dp),
                             )
                         }
                     }

@@ -16,8 +16,8 @@ android {
     applicationId = "com.mubarakdigital.telecom"
     minSdk = 24
     targetSdk = 37
-    versionCode = 42
-    versionName = "3.21"
+    versionCode = 44
+    versionName = "3.23"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }

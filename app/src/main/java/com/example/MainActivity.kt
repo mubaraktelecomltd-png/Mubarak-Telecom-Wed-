@@ -564,6 +564,11 @@ private fun MubarakTelecomApp(
                     viewModel.updatePortalHeader(brandTitle, avatarUrl, logoUrl, unreadCount)
                 }
             },
+            onHeaderAvatarCleared = {
+                activity.runOnUiThread {
+                    viewModel.clearHeaderAvatar()
+                }
+            },
             onRequestContactPicker = {
                 activity.runOnUiThread {
                     openContactPickerWithPermission()

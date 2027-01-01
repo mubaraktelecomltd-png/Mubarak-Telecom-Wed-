@@ -27,6 +27,7 @@ class PortalStore(private val context: Context) {
     private val biometricPromptCountKey = intPreferencesKey("biometric_prompt_count")
     private val siteBrandTitleKey = stringPreferencesKey("site_brand_title")
     private val siteLogoUrlKey = stringPreferencesKey("site_logo_url")
+    private val userAvatarUrlKey = stringPreferencesKey("user_avatar_url")
 
     val fcmTokenFlow: Flow<String?> = context.portalDataStore.data.map { prefs ->
         prefs[fcmTokenKey]?.takeIf { it.isNotBlank() }
@@ -57,6 +58,12 @@ class PortalStore(private val context: Context) {
 
     val siteLogoUrlFlow: Flow<String?> = context.portalDataStore.data.map { prefs ->
         prefs[siteLogoUrlKey]?.takeIf { it.isNotBlank() }
+    }
+
+    val userAvatarUrlFlow: Flow<String?> = context.portalDataStore.data.map { prefs ->
+        prefs[userAvatarUrlKey]
+            ?.trim()
+            ?.takeIf { it.startsWith("https://") && it.length <= 512 }
     }
 
     val startPageFlow: Flow<StartPageOption> = context.portalDataStore.data.map { prefs ->
@@ -107,6 +114,21 @@ class PortalStore(private val context: Context) {
             if (prefs[siteLogoUrlKey] != clean) {
                 prefs[siteLogoUrlKey] = clean
             }
+        }
+    }
+
+    suspend fun saveUserAvatarUrl(url: String) {
+        val clean = url.trim().takeIf { it.startsWith("https://") && it.length <= 512 } ?: return
+        context.portalDataStore.edit { prefs ->
+            if (prefs[userAvatarUrlKey] != clean) {
+                prefs[userAvatarUrlKey] = clean
+            }
+        }
+    }
+
+    suspend fun clearUserAvatarUrl() {
+        context.portalDataStore.edit { prefs ->
+            prefs.remove(userAvatarUrlKey)
         }
     }
 
