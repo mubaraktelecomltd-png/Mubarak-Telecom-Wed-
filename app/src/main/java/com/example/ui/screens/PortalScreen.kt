@@ -2713,6 +2713,15 @@ fun createConfiguredWebView(
     }
 
     webView.webViewClient = object : WebViewClient() {
+        private var wasAuthenticatedSession = false
+
+        private fun isAccountSwitchAuthUrl(rawUrl: String): Boolean {
+            val path = runCatching { Uri.parse(rawUrl).path.orEmpty().lowercase() }.getOrDefault("")
+            return path == "/login" ||
+                path.startsWith("/user/login") ||
+                path.startsWith("/user/register")
+        }
+
         override fun shouldOverrideUrlLoading(
             view: WebView?,
             request: WebResourceRequest?,
@@ -2749,6 +2758,11 @@ fun createConfiguredWebView(
             }
             view?.settings?.apply {
                 setSupportZoom(isPaymentPage || !PortalConfig.isDashboardUiInjectionAllowed(currentUrl))
+            }
+            if (PortalConfig.isAuthenticatedPortalPath(currentUrl)) {
+                wasAuthenticatedSession = true
+            } else if (wasAuthenticatedSession && isAccountSwitchAuthUrl(currentUrl)) {
+                view?.clearCache(true)
             }
             onPageStarted(currentUrl)
         }
@@ -2810,6 +2824,15 @@ fun createConfiguredWebView(
                     dispatchPinPageBiometricBridge(view, jsBridge)
                     val isAuthOrLogin = PortalConfig.isAuthOrPublicPath(currentUrl)
                     if (isAuthOrLogin) {
+                        if (wasAuthenticatedSession && isAccountSwitchAuthUrl(currentUrl)) {
+                            wasAuthenticatedSession = false
+                            view.clearCache(true)
+                            view.clearHistory()
+                            view.evaluateJavascript(
+                                "try{sessionStorage.clear();}catch(e){}",
+                                null,
+                            )
+                        }
                         jsBridge.lastSyncedFcmToken = null
                         dispatchFcmTokenToWebView(view, jsBridge)
                     } else if (
